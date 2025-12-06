@@ -1,0 +1,69 @@
+Add full crypto payment support to my Pricing Page.
+
+1. Add two payment functions inside the Pricing component:
+
+A) handlePhantomPayment() — Solana / Phantom
+- Connect to Phantom provider
+- Request wallet connection
+- Send 0.3 SOL to my merchant wallet
+- Confirm transaction
+- alert("Payment Successful! PRO Unlocked")
+
+B) handleMetaMaskPayment() — Ethereum / BSC / MetaMask
+- Connect to MetaMask using window.ethereum
+- Request account
+- Send 0.01 ETH to my merchant address
+- Confirm transaction
+- alert("Payment Successful! PRO Unlocked")
+
+Insert these functions:
+
+async function handlePhantomPayment() {
+  try {
+    const provider = window.solana;
+    if (!provider || !provider.isPhantom) { alert("Phantom Wallet not found"); return; }
+    const resp = await provider.connect();
+    const fromPubkey = new PublicKey(resp.publicKey.toString());
+    const merchantWallet = new PublicKey("YOUR_SOL_WALLET_HERE");
+    const amountSOL = 0.3;
+    const lamports = amountSOL * 1_000_000_000;
+    const connection = new Connection("https://api.mainnet-beta.solana.com");
+    const tx = new Transaction().add(
+      SystemProgram.transfer({ fromPubkey, toPubkey: merchantWallet, lamports })
+    );
+    tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+    tx.feePayer = fromPubkey;
+    const signed = await provider.signTransaction(tx);
+    const txid = await connection.sendRawTransaction(signed.serialize());
+    await connection.confirmTransaction(txid);
+    alert("Payment Successful! TXID: " + txid);
+  } catch (err) { alert("Phantom payment failed"); }
+}
+
+async function handleMetaMaskPayment() {
+  try {
+    if (!window.ethereum) { alert("MetaMask not found"); return; }
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    const from = accounts[0];
+    const merchant = "YOUR_ETH_WALLET_HERE";
+    const tx = await window.ethereum.request({
+      method: "eth_sendTransaction",
+      params: [{ from, to: merchant, value: "0x2386F26FC10000" }] // 0.01 ETH
+    });
+    alert("Payment Successful! TX: " + tx);
+  } catch (err) { alert("MetaMask payment failed"); }
+}
+
+2. Add payment buttons inside Pricing Page:
+
+<button onClick={handlePhantomPayment} className="px-4 py-2 bg-purple-500 text-white rounded-lg">
+  Pay with Phantom (SOL)
+</button>
+
+<button onClick={handleMetaMaskPayment} className="px-4 py-2 bg-yellow-500 text-black rounded-lg">
+  Pay with MetaMask (ETH/BSC)
+</button>
+
+3. Do NOT break existing pricing UI.
+
+4. Return the updated Pricing component only.

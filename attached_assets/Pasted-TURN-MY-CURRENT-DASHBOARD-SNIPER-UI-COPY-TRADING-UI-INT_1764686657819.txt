@@ -1,0 +1,163 @@
+TURN MY CURRENT DASHBOARD + SNIPER UI + COPY TRADING UI INTO A FULL PRODUCTION $200,000 BOT SYSTEM.
+
+Add ALL CORE BACKEND ENGINES, ALL LOGIC, ALL AI, ALL EXECUTION POWER. Nothing must be UI-only.
+
+INCLUDE THE FOLLOWING SYSTEMS:
+
+============================================================
+🔥 1. REAL AUTO-BUY SNIPER ENGINE (BACKEND)
+============================================================
+Create a backend sniper engine in Node.js that:
+- Listens to Solana new pairs in <100ms (Raydium / Pump.fun)
+- Listens to Ethereum / BSC new pairs (Uniswap / Pancake)
+- Auto-buys instantly when safe
+- Adjusts slippage dynamically
+- Uses priority fees, Jito bundling, private RPC
+- Cancels stuck transactions
+- Anti-MEV, anti-sandwich protection
+- Auto gas / priority optimization
+- Sends buy TX immediately
+Expose sniper engine functions to frontend via REST API:
+POST /sniper/execute
+POST /sniper/settings
+GET  /sniper/status
+
+============================================================
+🔥 2. FULL RUG-CHECK ENGINE (BACKEND)
+============================================================
+Build a complete rug-check backend:
+- Honeypot test
+- LP lock detection
+- Dev wallet percent analysis
+- High-tax detection
+- Ownership renounce checker
+- Trading simulation
+- Contract bytecode analysis
+- Function signature detection
+- Token safety scoring (0–100)
+Expose via:
+POST /rugcheck/run
+
+============================================================
+🔥 3. REAL COPY-TRADING EXECUTOR
+============================================================
+Create backend copy-trading engine:
+- Follow multiple wallets
+- Listen to their swaps/buys in real time
+- Auto-mirror buys using user’s sniper settings
+- Gas optimization
+- Fail-safe protection
+- Per-wallet allocation %
+- Daily trade limits
+- Multi-thread worker mode
+Expose:
+POST /copytrade/start
+POST /copytrade/stop
+GET  /copytrade/status
+
+============================================================
+🔥 4. SNIPER AI ENGINE (PREDICTION + ANALYSIS)
+============================================================
+Add AI engine (Node or Python microservice):
+- Entry timing prediction
+- Slippage prediction
+- Pump probability (0–100)
+- Rug-likelihood score
+- Contract risk analysis using AI
+Expose endpoints:
+POST /ai/analyze-token
+POST /ai/predict-entry
+
+============================================================
+🔥 5. BACKEND WORKER SYSTEM
+============================================================
+Add:
+- Worker threads
+- Cron jobs
+- Redis queue system
+- Task scheduler for copy-trading, sniper, rug-check
+- Event listeners for blockchain triggers
+
+============================================================
+🔥 6. AUTH + SUBSCRIPTION LOCKING
+============================================================
+Add full authentication:
+- Register, login, logout
+- JWT tokens
+- User roles: free, pro, admin
+- Subscription expiry system
+- Feature locking based on plan
+API:
+POST /auth/register
+POST /auth/login
+POST /auth/verify
+POST /subscription/upgrade
+
+============================================================
+🔥 7. REALTIME PRICE + CHARTS ENGINE
+============================================================
+Add:
+- SOL/ETH price feeds via WebSockets
+- Candlestick chart data generator
+- Orderflow tracker
+- Liquidity pool tracker
+- Volume heatmap engine
+Endpoints:
+GET /price/:token
+GET /chart/:token
+
+============================================================
+🔥 8. AI AGENT INTEGRATION
+============================================================
+Add AI agent endpoints:
+- AI risk scoring
+- AI wallet scoring
+- AI token explorer
+- AI buy/sell recommendations
+- AI-based trade validator
+Endpoints:
+POST /ai/wallet-score
+POST /ai/token-explorer
+POST /ai/trade-advice
+
+============================================================
+🔥 9. ADMIN PANEL (SUPER ADMIN)
+============================================================
+Build admin panel pages:
+- Manage users
+- Ban/suspend
+- View payments
+- View logs
+- Enable/disable features
+- Control subscription pricing
+Endpoints:
+GET /admin/users
+POST /admin/ban
+POST /admin/update-plan
+GET /admin/logs
+
+============================================================
+🔥 10. TELEGRAM BOT VERSION
+============================================================
+Add Telegram bot:
+- /snipe
+- /copytrade
+- /rugcheck
+- /status
+- /price <token>
+- Webhook processor for Telegram commands
+
+============================================================
+🔥 FINAL REQUIREMENTS
+============================================================
+- Backend = Node.js (Express)
+- Worker system = Node Worker Threads + Redis
+- AI = Python microservice or internal Node-based model
+- Connect backend to frontend using REST API
+- Add full error handling
+- Add logging system
+- All systems FULLY functional (NOT UI placeholders)
+- Return all new backend files + updated App.tsx with API integration.
+
+Generate EVERYTHING needed.
+Return complete code + folder structure in ONE RESPONSE.

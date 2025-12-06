@@ -1,0 +1,93 @@
+/* --------------------------- BLOCK SCANNERS --------------------------- */
+
+async function scanRecentBlocks(slots = 20) {
+  const slot = await rpc("getSlot", []);
+  const start = slot - slots;
+
+  const stats: Record<string, any> = {};
+
+  for (let s = slot; s >= start; s--) {
+    let block;
+    try {
+      block = await rpc("getBlock", [s, { maxSupportedTransactionVersion: 0 }]);
+    } catch {
+      continue;
+    }
+
+    if (!block || !block.transactions) continue;
+
+    for (const tx of block.transactions) {
+      try {
+        const signer = tx.transaction.message.accountKeys[0];
+        if (!stats[signer]) stats[signer] = { txs: 0, lastSlot: s };
+        stats[signer].txs++;
+        stats[signer].lastSlot = s;
+      } catch {}
+    }
+  }
+
+  return Object.entries(stats).map(([wallet, v]: any) => ({
+    wallet,
+    txs: v.txs,
+    lastSlot: v.lastSlot,
+    activityScore: v.txs,
+  }));
+}
+
+/* --------------------------- WHALE LEADERBOARD --------------------------- */
+
+async function whaleLeaderboard() {
+  const list = await scanRecentBlocks(25);
+  list.sort((a, b) => b.activityScore - a.activityScore);
+  return list.slice(0, 20);
+}
+
+/* --------------------------- TRENDING WALLETS --------------------------- */
+
+async function trendingWallets() {
+  const list = await scanRecentBlocks(25);
+  list.sort((a, b) => b.lastSlot - a.lastSlot);
+  return list.slice(0, 20);
+}
+
+/* --------------------------- MEME ENGINE --------------------------- */
+
+async function memeTrends() {
+  const ids = ["BONK", "WIF"];
+  let prices: Record<string, any> = {};
+
+  try {
+    const r = await fetch(JUP + "?ids=" + ids.join(","));
+    const j = await r.json();
+    prices = j.data || {};
+  } catch {}
+
+  return ids.map((id) => ({
+    id,
+    price: prices[id]?.price || 0,
+    score: Math.random() * 100,
+  }));
+}
+
+/* --------------------------- REAL-TIME FEED --------------------------- */
+
+async function realtimeFeed() {
+  const slot = await rpc("getSlot", []);
+  let block;
+
+  try {
+    block = await rpc("getBlock", [slot, { maxSupportedTransactionVersion: 0 }]);
+  } catch {
+    return [];
+  }
+
+  if (!block || !block.transactions) return [];
+
+  return block.transactions
+    .map((tx: any) => ({
+      signer: tx.transaction.message.accountKeys[0],
+      sig: tx.transaction.signatures[0],
+      slot,
+    }))
+    .slice(0, 40);
+}

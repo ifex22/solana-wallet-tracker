@@ -1,0 +1,89 @@
+function Page5Page() {
+  return (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-bold">AI Alerts & Insights</h2>
+      <p className="text-sm text-gray-400">
+        Real-time AI insights on whale movements, smart wallet activity, trending tokens and market anomalies.
+      </p>
+
+      {/* Summary Cards */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
+          <div className="text-xs text-gray-400 mb-1">AI-Detected Whale Buys</div>
+          <div className="text-2xl font-bold text-green-400">12</div>
+          <div className="text-xs text-gray-500">Last 24 hours</div>
+        </div>
+
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
+          <div className="text-xs text-gray-400 mb-1">Smart Money Alerts</div>
+          <div className="text-2xl font-bold text-blue-400">7</div>
+          <div className="text-xs text-gray-500">Across 3 chains</div>
+        </div>
+
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
+          <div className="text-xs text-gray-400 mb-1">Risk Warnings</div>
+          <div className="text-2xl font-bold text-red-400">3</div>
+          <div className="text-xs text-gray-500">Requires review</div>
+        </div>
+      </div>
+
+      {/* Alerts Feed */}
+      <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <h3 className="text-lg font-semibold mb-4">Live Alerts Feed</h3>
+
+        <div className="space-y-3">
+          <AlertItem
+            type="buy"
+            title="Whale Bought 320k MEME-X"
+            description="Detected via Solana smart wallet cluster pattern."
+            value="+$320,000"
+          />
+
+          <AlertItem
+            type="sell"
+            title="Smart Wallet Sold DEFI-Y"
+            description="Reduced holdings by 18% across 2 wallets."
+            value="-$42,000"
+          />
+
+          <AlertItem
+            type="warning"
+            title="Potential Rug Risk on NEW-TKN"
+            description="AI flagged abnormal liquidity unlock timing."
+            value="High Risk"
+          />
+        </div>
+      </div>
+
+      {/* AI Insights */}
+      <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <h3 className="text-lg font-semibold mb-4">AI Market Insights</h3>
+
+        <ul className="text-sm text-gray-300 space-y-2">
+          <li>• Smart wallets are rotating from DEFI-Y to a new meme coin cluster.</li>
+          <li>• Several whales added liquidity to MEME-X this morning.</li>
+          <li>• Volume spike detected on GAME-Z with 6 smart money entries.</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function AlertItem({ type, title, description, value }) {
+  const color =
+    type === "buy"
+      ? "text-green-400"
+      : type === "sell"
+      ? "text-red-400"
+      : "text-yellow-400";
+
+  return (
+    <div className="flex justify-between bg-gray-950 border border-gray-800 rounded-lg p-3">
+      <div>
+        <div className={`text-sm font-semibold ${color}`}>{title}</div>
+        <div className="text-xs text-gray-400">{description}</div>
+      </div>
+      <div className={`text-sm font-bold ${color}`}>{value}</div>
+    </div>
+  );
+}

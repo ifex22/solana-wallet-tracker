@@ -1,0 +1,83 @@
+/* --------------------------- WALLET PORTFOLIO --------------------------- */
+
+async function getWalletPortfolio(address: string) {
+  const bal = await rpc("getBalance", [address]);
+  const sol = (bal.value || 0) / 1e9;
+
+  // Fetch SPL tokens
+  const tok = await rpc("getTokenAccountsByOwner", [
+    address,
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { encoding: "jsonParsed" },
+  ]);
+
+  let tokens: any[] = [];
+  (tok.value || []).forEach((v: any) => {
+    try {
+      const info = v.account.data.parsed.info;
+      const ta = info.tokenAmount;
+      const amt = Number(ta.uiAmount || 0);
+      if (amt > 0) {
+        tokens.push({
+          mint: info.mint,
+          amount: amt,
+          decimals: ta.decimals,
+        });
+      }
+    } catch {}
+  });
+
+  // Price lookup via Jupiter
+  const ids = ["SOL", ...tokens.map((t) => t.mint)];
+  let prices: Record<string, any> = {};
+
+  try {
+    const r = await fetch(JUP + "?ids=" + encodeURIComponent(ids.join(",")));
+    const j = await r.json();
+    prices = j.data || {};
+  } catch {
+    prices = {};
+  }
+
+  const solPrice = prices.SOL?.price || 0;
+  const solValue = sol * solPrice;
+  let total = solValue;
+
+  tokens = tokens.map((t) => {
+    const p = prices[t.mint]?.price || 0;
+    const v = t.amount * p;
+    total += v;
+    return { ...t, price: p, value: v };
+  });
+
+  tokens.sort((a, b) => (b.value || 0) - (a.value || 0));
+
+  return {
+    address,
+    sol,
+    solPrice,
+    solValue,
+    totalUsd: total,
+    tokens,
+  };
+}
+
+/* --------------------------- TOKEN EXPLORER --------------------------- */
+
+async function trendingTokens() {
+  const ids = ["SOL", "JUP", "BONK", "WIF", "RAY"];
+  let prices: Record<string, any> = {};
+
+  try {
+    const r = await fetch(JUP + "?ids=" + encodeURIComponent(ids.join(",")));
+    const j = await r.json();
+    prices = j.data || {};
+  } catch {
+    prices = {};
+  }
+
+  return ids.map((id) => ({
+    id,
+    price: prices[id]?.price || 0,
+  }));
+}

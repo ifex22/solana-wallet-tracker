@@ -1,0 +1,519 @@
+// Wallet Intel MEGA — Whales + Copy-Trade (safe) + Token Explorer + Real-Time Feed
+// Single-file app for Replit Node.js. Uses Solana mainnet RPC + Jupiter prices.
+
+const http = require("http");
+const { URL } = require("url");
+
+const PORT = process.env.PORT || 3000;
+const RPC = "https://api.mainnet-beta.solana.com";
+const JUP = "https://price.jup.ag/v6/price";
+
+/* ------------------------ BASIC HELPERS ------------------------ */
+
+function send(res, code, body, type = "application/json") {
+  res.writeHead(code, { "Content-Type": type });
+  if (type === "application/json") return res.end(JSON.stringify(body));
+  return res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let d = "";
+    req.on("data", (c) => (d += c));
+    req.on("end", () => resolve(d || ""));
+  });
+}
+
+async function rpc(method, params) {
+  const r = await fetch(RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message || "RPC error");
+  return j.result;
+}
+
+/* ------------------------ 1) WALLET PORTFOLIO ------------------------ */
+
+async function getWalletPortfolio(addr) {
+  const bal = await rpc("getBalance", [addr]);
+  const sol = (bal.value || 0) / 1e9;
+
+  const tok = await rpc("getTokenAccountsByOwner", [
+    addr,
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { encoding: "jsonParsed" },
+  ]);
+
+  let tokens = [];
+  (tok.value || []).forEach((v) => {
+    try {
+      const info = v.account.data.parsed.info;
+      const ta = info.tokenAmount;
+      const amt = Number(ta.uiAmount || 0);
+      if (amt > 0) {
+        tokens.push({
+          mint: info.mint,
+          amount: amt,
+          decimals: ta.decimals,
+        });
+      }
+    } catch {}
+  });
+
+  // prices via Jupiter
+  const ids = ["SOL", ...tokens.map((t) => t.mint)];
+  let prices = {};
+  try {
+    const r = await fetch(JUP + "?ids=" + encodeURIComponent(ids.join(",")));
+    const j = await r.json();
+    prices = j.data || {};
+  } catch {
+    prices = {};
+  }
+
+  const solPrice = prices.SOL?.price || 0;
+  const solValue = sol * solPrice;
+  let total = solValue;
+
+  tokens = tokens.map((t) => {
+    const p = prices[t.mint]?.price || 0;
+    const v = t.amount * p;
+    total += v;
+    return { ...t, price: p, value: v };
+  });
+
+  return {
+    address: addr,
+    sol,
+    solPrice,
+    solValue,
+    totalUsd: total,
+    tokens,
+  };
+}
+
+/* ------------------------ 2) REAL WHALE ENGINE ------------------------ */
+
+// Scan last N blocks, aggregate per signer
+async function scanRecentBlocks(slotsToScan = 12) {
+  const slot = await rpc("getSlot", []);
+  const start = Math.max(0, slot - slotsToScan + 1);
+  const stats = {}; // wallet => { txs, lastSlot }
+
+  for (let s = slot; s >= start; s--) {
+    let block;
+    try {
+      block = await rpc("getBlock", [s, { maxSupportedTransactionVersion: 0 }]);
+    } catch {
+      continue;
+    }
+    if (!block || !block.transactions) continue;
+
+    for (const tx of block.transactions) {
+      try {
+        const signer = tx.transaction.message.accountKeys[0];
+        if (!stats[signer]) stats[signer] = { txs: 0, lastSlot: s };
+        stats[signer].txs += 1;
+        if (s > stats[signer].lastSlot) stats[signer].lastSlot = s;
+      } catch {}
+    }
+  }
+
+  const list = Object.entries(stats).map(([wallet, v]) => ({
+    wallet,
+    txs: v.txs,
+    lastSlot: v.lastSlot,
+    activityScore: v.txs * 1.0,
+  }));
+
+  list.sort((a, b) => b.activityScore - a.activityScore);
+  return list;
+}
+
+// Whale leaderboard = top wallets by activityScore
+async function whaleLeaderboard() {
+  const list = await scanRecentBlocks(18);
+  // Take top 25 as "whales" (high activity in last blocks)
+  return list.slice(0, 25).map((w, i) => ({
+    rank: i + 1,
+    wallet: w.wallet,
+    txs: w.txs,
+    activityScore: w.activityScore,
+    lastSlot: w.lastSlot,
+  }));
+}
+
+// Trending wallets = high activity but sorted by lastSlot (latest)
+async function trendingWallets() {
+  const list = await scanRecentBlocks(18);
+  list.sort((a, b) => b.lastSlot - a.lastSlot);
+  return list.slice(0, 25);
+}
+
+/* ------------------------ 3) TOKEN EXPLORER ------------------------ */
+
+async function trendingTokens() {
+  // Simple: query some popular mints via Jupiter
+  const ids = ["SOL", "JUP", "BONK", "WIF", "RAY"];
+  let data = {};
+  try {
+    const r = await fetch(JUP + "?ids=" + encodeURIComponent(ids.join(",")));
+    const j = await r.json();
+    data = j.data || {};
+  } catch {
+    data = {};
+  }
+  return ids.map((id) => ({
+    id,
+    price: data[id]?.price || 0,
+    // Jupiter doesn't give 24h change here; mark 0 or fake label
+    change24h: 0,
+  }));
+}
+
+/* ------------------------ 4) REAL-TIME FEED ------------------------ */
+
+async function realtimeFeed() {
+  const slot = await rpc("getSlot", []);
+  let block;
+  try {
+    block = await rpc("getBlock", [slot, { maxSupportedTransactionVersion: 0 }]);
+  } catch {
+    return [];
+  }
+  if (!block || !block.transactions) return [];
+  const list = [];
+  for (const tx of block.transactions) {
+    try {
+      list.push({
+        signer: tx.transaction.message.accountKeys[0],
+        sig: tx.transaction.signatures[0],
+        slot,
+      });
+    } catch {}
+  }
+  return list.slice(0, 40);
+}
+
+/* ------------------------ 5) COPY-TRADE ENGINE (SAFE PREVIEW) ------------------------ */
+/*
+   NO private keys. NO real trade execution.
+   Only: signal generation + "would trade" queue.
+*/
+
+function evaluateCopyTrade(whaleTx, settings) {
+  // whaleTx: { wallet, txs, activityScore }
+  const result = {
+    follow: false,
+    wallet: whaleTx.wallet,
+    reason: "",
+    sizeUsd: 0,
+    strategy: settings.name,
+  };
+
+  // Very simple rule: require min activity
+  if (whaleTx.activityScore < settings.minActivity) {
+    result.reason = "Activity too low";
+    return result;
+  }
+
+  // Position sizing
+  let size = settings.portfolioUsd * (settings.percentPerTrade / 100);
+  if (size > settings.maxTradeUsd) size = settings.maxTradeUsd;
+
+  result.sizeUsd = size;
+  result.follow = true;
+  result.reason = "PASS";
+  return result;
+}
+
+const tradeQueue = []; // preview queue
+
+function queueCopyTrade(trade) {
+  tradeQueue.push({
+    ...trade,
+    id: "T" + Math.random().toString(36).slice(2, 9),
+    status: "READY",
+    createdAt: Date.now(),
+  });
+}
+
+async function generateCopySignals() {
+  const whales = await whaleLeaderboard();
+  const settings = {
+    name: "Aggressive Whale Mirror",
+    portfolioUsd: 1000,
+    percentPerTrade: 10,
+    maxTradeUsd: 300,
+    minActivity: 3,
+  };
+
+  const signals = [];
+  for (const w of whales.slice(0, 5)) {
+    const r = evaluateCopyTrade(w, settings);
+    if (r.follow) queueCopyTrade(r);
+    signals.push(r);
+  }
+  return { settings, signals, queue: tradeQueue.slice(-20) };
+}
+
+/* ------------------------ FRONTEND UI ------------------------ */
+
+function uiHTML() {
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Wallet Intel MEGA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+body { margin:0; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#020617; color:#e5e7eb;}
+nav { display:flex; gap:8px; padding:10px 14px; background:#020617; border-bottom:1px solid #1f2937; position:sticky; top:0; z-index:5;}
+nav button{background:#111827;border:1px solid #1f2937;border-radius:999px;padding:6px 12px;font-size:12px;color:#e5e7eb;cursor:pointer;}
+nav button.activeTab{background:#22c55e;border-color:#4ade80;color:#020617;}
+.page{display:none;padding:14px 16px;}
+.page.active{display:block;}
+.card{background:#020617;border:1px solid #1f2937;border-radius:14px;padding:10px 10px 8px;margin-bottom:10px;}
+h2{font-size:16px;margin:0 0 6px;}
+label{display:block;font-size:11px;margin-bottom:3px;color:#9ca3af;}
+input{width:100%;padding:7px 8px;border-radius:8px;border:1px solid #1f2937;background:#020617;color:#e5e7eb;font-size:12px;}
+button.primary{background:#22c55e;border-color:#4ade80;color:#020617;}
+pre{background:#020617;border-radius:10px;border:1px solid #1f2937;padding:8px;font-size:11px;overflow:auto;max-height:260px;}
+.small{font-size:11px;color:#9ca3af;}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;border:1px solid #4b5563;font-size:10px;color:#9ca3af;}
+</style>
+</head>
+<body>
+
+<nav>
+  <button class="tabBtn activeTab" data-page="dashboard">Dashboard</button>
+  <button class="tabBtn" data-page="whales">Whales</button>
+  <button class="tabBtn" data-page="trending">Trending Wallets</button>
+  <button class="tabBtn" data-page="tokens">Token Explorer</button>
+  <button class="tabBtn" data-page="feed">Real-Time Feed</button>
+  <button class="tabBtn" data-page="copy">Copy-Trade</button>
+</nav>
+
+<div id="dashboard" class="page active">
+  <div class="card">
+    <h2>Wallet Portfolio</h2>
+    <div class="small">Track any Solana wallet (SOL + SPL tokens with USD values).</div>
+    <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;">
+      <div style="flex:1 1 auto;">
+        <label for="addr">Solana address</label>
+        <input id="addr" placeholder="Paste wallet address (Phantom, Backpack, etc.)"/>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:6px;">
+        <button class="primary" onclick="loadWallet()">Load</button>
+      </div>
+    </div>
+    <pre id="walletOut">No wallet loaded.</pre>
+  </div>
+</div>
+
+<div id="whales" class="page">
+  <div class="card">
+    <h2>Whale Leaderboard</h2>
+    <div class="small">Top active wallets in the last Solana blocks (activity-based, real-time).</div>
+    <button onclick="loadWhales()">Refresh</button>
+    <pre id="whaleOut">Click "Refresh" to scan blocks.</pre>
+  </div>
+</div>
+
+<div id="trending" class="page">
+  <div class="card">
+    <h2>Trending Wallets</h2>
+    <div class="small">Wallets with recent activity in the latest blocks (sorted by recency).</div>
+    <button onclick="loadTrending()">Refresh</button>
+    <pre id="trendOut">Click "Refresh".</pre>
+  </div>
+</div>
+
+<div id="tokens" class="page">
+  <div class="card">
+    <h2>Token Explorer (Sample)</h2>
+    <div class="small">Simple list of popular Solana tokens with live Jupiter prices.</div>
+    <button onclick="loadTokens()">Refresh</button>
+    <pre id="tokenOut">Click "Refresh".</pre>
+  </div>
+</div>
+
+<div id="feed" class="page">
+  <div class="card">
+    <h2>Real-Time Feed</h2>
+    <div class="small">Latest block signer + signature list (lightweight chain feed).</div>
+    <button onclick="loadFeed()">Refresh</button>
+    <pre id="feedOut">Click "Refresh".</pre>
+  </div>
+</div>
+
+<div id="copy" class="page">
+  <div class="card">
+    <h2>Copy-Trade Engine (Preview Only)</h2>
+    <div class="small">
+      Signals are generated from current whale leaderboard.<br/>
+      <span class="badge">No private keys</span> <span class="badge">No live trades</span> — only "would trade" queue.
+    </div>
+    <button onclick="loadCopy()">Generate Signals</button>
+    <div class="grid" style="margin-top:8px;">
+      <div>
+        <div class="small"><strong>Signals</strong></div>
+        <pre id="sigOut">No signals yet.</pre>
+      </div>
+      <div>
+        <div class="small"><strong>Execution Queue (Preview)</strong></div>
+        <pre id="queueOut">Empty.</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function setPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('.tabBtn').forEach(b=>b.classList.remove('activeTab'));
+  document.querySelector('.tabBtn[data-page="'+id+'"]').classList.add('activeTab');
+}
+document.querySelectorAll('.tabBtn').forEach(btn=>{
+  btn.addEventListener('click',()=>setPage(btn.dataset.page));
+});
+
+async function loadWallet(){
+  const addr = document.getElementById('addr').value.trim();
+  if(!addr){ alert("Enter address"); return; }
+  const r = await fetch('/api/wallet',{method:'POST',body:JSON.stringify({address:addr})});
+  const t = await r.text();
+  document.getElementById('walletOut').textContent = t;
+}
+
+async function loadWhales(){
+  const r = await fetch('/api/whales');
+  document.getElementById('whaleOut').textContent = await r.text();
+}
+
+async function loadTrending(){
+  const r = await fetch('/api/trending-wallets');
+  document.getElementById('trendOut').textContent = await r.text();
+}
+
+async function loadTokens(){
+  const r = await fetch('/api/tokens');
+  document.getElementById('tokenOut').textContent = await r.text();
+}
+
+async function loadFeed(){
+  const r = await fetch('/api/feed');
+  document.getElementById('feedOut').textContent = await r.text();
+}
+
+async function loadCopy(){
+  const r = await fetch('/api/copy-signals');
+  const j = await r.json();
+  document.getElementById('sigOut').textContent = JSON.stringify(j.signals,null,2);
+  document.getElementById('queueOut').textContent = JSON.stringify(j.queue,null,2);
+}
+</script>
+
+</body>
+</html>`;
+}
+
+/* ------------------------ SERVER ------------------------ */
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://" + req.headers.host);
+
+  if (url.pathname === "/" && req.method === "GET") {
+    return send(res, 200, uiHTML(), "text/html; charset=utf-8");
+  }
+
+  // CORS preflight (if needed)
+  if (req.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    });
+    return res.end();
+  }
+
+  // Wallet portfolio
+  if (url.pathname === "/api/wallet" && req.method === "POST") {
+    const raw = await readBody(req);
+    let body;
+    try {
+      body = JSON.parse(raw || "{}");
+    } catch {
+      return send(res, 400, { error: "invalid JSON" });
+    }
+    const addr = (body.address || "").trim();
+    if (!addr) return send(res, 400, { error: "address required" });
+    try {
+      const p = await getWalletPortfolio(addr);
+      return send(res, 200, p);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "RPC error" });
+    }
+  }
+
+  // Whales
+  if (url.pathname === "/api/whales") {
+    try {
+      const data = await whaleLeaderboard();
+      return send(res, 200, data);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "whale scan error" });
+    }
+  }
+
+  // Trending wallets
+  if (url.pathname === "/api/trending-wallets") {
+    try {
+      const data = await trendingWallets();
+      return send(res, 200, data);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "trending scan error" });
+    }
+  }
+
+  // Tokens
+  if (url.pathname === "/api/tokens") {
+    try {
+      const data = await trendingTokens();
+      return send(res, 200, data);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "token error" });
+    }
+  }
+
+  // Real-time feed
+  if (url.pathname === "/api/feed") {
+    try {
+      const data = await realtimeFeed();
+      return send(res, 200, data);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "feed error" });
+    }
+  }
+
+  // Copy-trade signals (preview)
+  if (url.pathname === "/api/copy-signals") {
+    try {
+      const data = await generateCopySignals();
+      return send(res, 200, data);
+    } catch (e) {
+      return send(res, 500, { error: e.message || "copy engine error" });
+    }
+  }
+
+  return send(res, 404, { error: "not found" });
+});
+
+server.listen(PORT, () => {
+  console.log("Wallet Intel MEGA running on port " + PORT);
+});

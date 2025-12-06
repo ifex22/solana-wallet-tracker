@@ -1,0 +1,222 @@
+I already have a backend folder with these modules:
+
+- auth (authRoutes.js, userStore.js)
+- sniper (sniperEngine.js, sniperRoutes.js)
+- rugcheck (rugcheckEngine.js, rugcheckRoutes.js)
+- copytrade (copytradeEngine.js, copytradeRoutes.js)
+- ai (aiRoutes.js)
+- price (priceRoutes.js)
+- admin (adminRoutes.js)
+- workers (workerManager.js)
+- utils (logger.js, jwt.js)
+- server.js, config.js
+
+Right now these engines return MOCK data (random JSON, fake stats, fake prices, fake AI, fake copy trades). I want you to REMOVE ALL MOCK LOGIC and replace it with REAL on-chain / API logic.
+
+Make the backend a REAL bot backend using actual RPCs and APIs.
+
+========================================================
+1) GENERAL SETUP
+========================================================
+
+- Use Node.js + Express (keep current structure).
+- Add dependencies:
+  - @solana/web3.js (for Solana)
+  - ethers (for Ethereum / BSC)
+  - axios (for HTTP to external APIs)
+- Load RPC URLs and private keys ONLY from environment variables:
+  - SOLANA_RPC, ETHEREUM_RPC, BSC_RPC
+  - HOT_WALLET_PRIVATE_KEY_SOL, HOT_WALLET_PRIVATE_KEY_EVM
+- Never hard-code private keys. Use env vars.
+
+========================================================
+2) SNIPER ENGINE (REAL)
+========================================================
+
+Update sniper/sniperEngine.js and sniperRoutes.js:
+
+- Remove all mock “simulateManualSnipe” and random responses.
+- Implement real snipe execution:
+
+  For now:
+
+  - Support one chain at a time, starting with Solana.
+  - Given input:
+    { chain, tokenMint, amountSol, slippage, priorityFee }
+  - Use @solana/web3.js with SOLANA_RPC and HOT_WALLET_PRIVATE_KEY_SOL.
+  - Build and send a real transaction that swaps SOL → tokenMint using a DEX API (e.g. Jupiter v6 swap API or another aggregator).
+  - Return:
+    { ok, txid, chain, tokenMint, amountSol }
+
+- Keep start()/stop()/getStatus() logic but mark them as controlling a “real engine” (even if for now they just flip a flag).
+
+========================================================
+3) COPY-TRADING ENGINE (REAL)
+========================================================
+
+Update copytrade/copytradeEngine.js and copytradeRoutes.js:
+
+- Remove random win/loss and fake stats.
+- Implement REAL copy-trade skeleton:
+
+  - Store:
+    - walletsToFollow: string[]
+    - allocationPercent: number
+    - maxTradesPerDay: number
+    - enabled: boolean
+  - Add a function processNewWhaleTrade(event) that receives:
+    { chain, fromWallet, toWallet, token, amountUsd, txid, timestamp }
+  - If:
+    - copy trading is enabled
+    - fromWallet is in walletsToFollow
+    - amountUsd is above a threshold (e.g. $500)
+  Then:
+    - Execute a REAL buy using the sniper engine for the same token:
+      - Allocation = (allocationPercent% of our balance or a fixed amount)
+    - Save basic stats in memory (later can move to DB).
+
+- Expose API:
+  GET  /copytrade/status
+  POST /copytrade/settings
+  POST /copytrade/start
+  POST /copytrade/stop
+
+========================================================
+4) RUG-CHECK ENGINE (REALISH)
+========================================================
+
+Update rugcheck/rugcheckEngine.js and rugcheckRoutes.js:
+
+- Remove all fake values.
+- Implement rug-check using external APIs and basic on-chain checks.
+
+Use one or more DeFi data APIs (you can choose common ones like Birdeye, DexScreener, Moralis, etc.):
+
+Given input:
+  { tokenAddress, chain }
+
+Do:
+
+- Fetch token data from chosen API.
+- Get:
+  - LP locking info (if available)
+  - Owner address, dev wallet holdings (if available)
+  - Basic tax information if provided
+  - Recent volume and price volatility
+
+- Optionally, for EVM chains, use ethers to:
+  - Read token contract:
+    - owner()
+    - totalSupply()
+    - balanceOf(owner)
+  And derive:
+    - devWalletPercent
+
+- Return a structured result:
+  {
+    tokenAddress,
+    chain,
+    lpLocked: boolean | null,
+    ownershipRenounced: boolean | null,
+    devWalletPercent: number | null,
+    buyTax: number | null,
+    sellTax: number | null,
+    honeypot: boolean | null,
+    riskScore: number,
+    notes: string[]
+  }
+
+riskScore should be computed, not random, based on the checks above.
+
+========================================================
+5) PRICE + WHALE DATA (REAL)
+========================================================
+
+Update price/priceRoutes.js AND create whales routes:
+
+- Replace random price and random candles with real calls:
+
+  - For /price/:token:
+    - Fetch current price and 24h change from a public API (e.g. DexScreener, Birdeye, CoinGecko).
+  - For /price/chart/:token:
+    - Fetch or approximate candles from API or build from trades.
+
+- Add new route:
+  GET /whales
+
+  Returns REAL whale events by:
+  - Calling an API that supports large trades (e.g. DexScreener/Birdeye “big swap” or “whale” endpoints, or a generic DeFi API).
+  - Return last 10 big trades in this format:
+    {
+      updatedAt,
+      whales: [
+        { wallet, valueUsd, chain, token, txid, timestamp }
+      ]
+    }
+
+- Add:
+  GET /whale-alerts
+  to return “big buy / big liquidity add / big sell” events from same or similar API.
+
+========================================================
+6) AI ROUTES (SEMI-REAL)
+========================================================
+
+Update ai/aiRoutes.js:
+
+- Remove fixed probabilities and dummy “bullish/bearish” strings.
+- For /ai/analyze-token:
+  - Combine data from /rugcheck/run and /price/:token and whales
+  - Compute:
+    - pumpProbability
+    - rugRisk
+    - sentiment
+  using simple deterministic rules (e.g. high volume + low dev percent → lower rug risk).
+- For /ai/trade-advice:
+  - Use the context (price trend + rug check + whale activity) to return a short summary and recommendation string.
+  - No randomness; base it on real data.
+
+========================================================
+7) ADMIN + AUTH (KEEP, JUST HOOK REAL PLANS)
+========================================================
+
+- Keep authRoutes and userStore for now.
+- In adminRoutes:
+  - Keep /admin/users, /admin/users/plan, /admin/users/role
+  - Ensure plans “free” and “pro” are enforced in other routes:
+    - Example: copytrade and sniper endpoints should reject free users if plan == "free".
+
+========================================================
+8) WORKERS (REAL ENTRY POINTS)
+========================================================
+
+Update workers/workerManager.js:
+
+- Initialize a simple interval-based worker:
+  - Every 30 seconds:
+    - Poll whale API
+    - For each event, call copytradeEngine.processNewWhaleTrade(event)
+  - This connects whales → copy trading → sniper engine.
+
+========================================================
+9) FINAL REQUIREMENTS
+========================================================
+
+- Completely remove all mock data (random numbers, fake wallets, fake PnL).
+- All endpoints must either:
+  - Use real RPCs (@solana/web3.js, ethers) OR
+  - Use real third-party APIs (DeFi data providers).
+- Keep the same filename structure, just replace implementations.
+- Make sure server.js wires all routes correctly and logs startup info.
+
+Return:
+- Updated code for:
+  sniperEngine.js, sniperRoutes.js
+  rugcheckEngine.js, rugcheckRoutes.js
+  copytradeEngine.js, copytradeRoutes.js
+  aiRoutes.js
+  priceRoutes.js (+ new whale routes)
+  workerManager.js
+  any config changes needed.
+
+DO NOT return mock values. All data must come from a real RPC or real HTTP API calls (or deterministic computations based on them).

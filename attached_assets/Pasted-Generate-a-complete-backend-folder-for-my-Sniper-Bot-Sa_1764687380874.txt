@@ -1,0 +1,160 @@
+Generate a complete backend folder for my Sniper Bot SaaS in Node.js (Express).  
+Use the following exact folder structure:
+
+backend/
+  package.json
+  server.js
+  config/
+    config.js
+  utils/
+    logger.js
+    jwt.js
+  auth/
+    authRoutes.js
+    userStore.js
+  sniper/
+    sniperEngine.js
+    sniperRoutes.js
+  rugcheck/
+    rugcheckEngine.js
+    rugcheckRoutes.js
+  copytrade/
+    copytradeEngine.js
+    copytradeRoutes.js
+  ai/
+    aiRoutes.js
+  price/
+    priceRoutes.js
+  admin/
+    adminRoutes.js
+  workers/
+    workerManager.js
+
+Now generate ALL the file contents exactly as specified below:
+
+==========================
+package.json
+==========================
+(use Express, dotenv, morgan, jsonwebtoken, redis, axios, cors)
+
+==========================
+server.js
+==========================
+- Express server on port 4000
+- Use CORS, JSON, morgan
+- Import routes from all modules
+- Initialize workerManager()
+
+==========================
+config/config.js
+==========================
+- Load env variables
+- RPC placeholders for Solana + Ethereum
+- Treasury wallets
+
+==========================
+utils/logger.js
+==========================
+- log() and logError() functions with timestamp
+
+==========================
+utils/jwt.js
+==========================
+- signToken()
+- verifyToken()
+- authMiddleware()
+- adminMiddleware()
+
+==========================
+auth/userStore.js
+==========================
+- In-memory user store with:
+  createUser()
+  getUser()
+  updateUser()
+  listUsers()
+
+==========================
+auth/authRoutes.js
+==========================
+- POST /register
+- POST /login
+- GET /me
+
+==========================
+sniper/sniperEngine.js
+==========================
+- Sniper engine skeleton:
+  start(), stop(), updateSettings(), executeManualSnipe()
+
+==========================
+sniper/sniperRoutes.js
+==========================
+- GET /status
+- POST /settings
+- POST /start
+- POST /stop
+- POST /execute
+
+==========================
+rugcheck/rugcheckEngine.js
+==========================
+- Mock rug-check:
+  honeypot=false, LP locked, taxes, dev wallet analysis
+
+==========================
+rugcheck/rugcheckRoutes.js
+==========================
+- POST /run
+
+==========================
+copytrade/copytradeEngine.js
+==========================
+- State:
+  enabled, wallets[], allocation%, stats
+- Methods:
+  updateCopySettings()
+  getCopySettings()
+  startCopyTrading()
+  stopCopyTrading()
+  simulateCopiedTrade()
+
+==========================
+copytrade/copytradeRoutes.js
+==========================
+- GET /status
+- POST /settings
+- POST /start
+- POST /stop
+- POST /simulate-trade
+
+==========================
+ai/aiRoutes.js
+==========================
+- POST /analyze-token
+- POST /trade-advice
+(Mock AI response)
+
+==========================
+price/priceRoutes.js
+==========================
+- GET /:token (randomized mock price)
+- GET /chart/:token (mock candlesticks)
+
+==========================
+admin/adminRoutes.js
+==========================
+- GET /users
+- POST /users/plan
+- POST /users/role
+
+==========================
+workers/workerManager.js
+==========================
+- initWorkers() placeholder
+
+=====================================================
+IMPORTANT: 
+Return the full backend folder code EXACTLY following
+this structure with all file contents generated.
+=====================================================

@@ -1,0 +1,67 @@
+/* ============================================================
+                COPY TRADING PAGE
+============================================================ */
+function CopyTradingPage() {
+  return (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-bold">Copy Trading</h2>
+      <p className="text-sm text-gray-400">
+        Follow profitable wallets and automatically mirror their trades using your sniper bot settings.
+      </p>
+
+      {/* FOLLOW WALLETS */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">Follow Smart Wallets</h3>
+        
+        <SettingInput
+          label="Wallets to Follow (comma separated)"
+          placeholder="0x1234..., so1111..., 0x99...F00D"
+        />
+
+        <SettingInput
+          label="Copy Trade Allocation (%)"
+          placeholder="e.g. 2"
+        />
+
+        <ToggleSwitch label="Enable Copy Trading" defaultOn />
+        <ToggleSwitch label="Only Copy New Launches" />
+        <ToggleSwitch label="Limit to 5 copy trades/day" />
+
+      </section>
+
+      {/* RECENT SMART WALLETS */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">Top Smart Wallets</h3>
+
+        <div className="space-y-2 text-xs text-gray-300">
+
+          <div className="flex justify-between bg-gray-950 border border-gray-800 p-3 rounded-lg">
+            <div>
+              <div className="font-semibold">Smart LP Farmer</div>
+              <div className="text-gray-500">0x12...ABCD</div>
+            </div>
+            <div className="text-green-400 font-bold">+184%</div>
+          </div>
+
+          <div className="flex justify-between bg-gray-950 border border-gray-800 p-3 rounded-lg">
+            <div>
+              <div className="font-semibold">Aggressive Meme Hunter</div>
+              <div className="text-gray-500">0x99...F00D</div>
+            </div>
+            <div className="text-green-400 font-bold">+322%</div>
+          </div>
+
+          <div className="flex justify-between bg-gray-950 border border-gray-800 p-3 rounded-lg">
+            <div>
+              <div className="font-semibold">Safe Entry Whale</div>
+              <div className="text-gray-500">0x77...BEEF</div>
+            </div>
+            <div className="text-green-400 font-bold">+64%</div>
+          </div>
+
+        </div>
+      </section>
+
+    </div>
+  );
+}

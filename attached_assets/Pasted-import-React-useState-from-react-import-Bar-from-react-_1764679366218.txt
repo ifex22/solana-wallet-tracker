@@ -1,0 +1,70 @@
+import React, { useState } from "react";
+import { Bar } from "react-chartjs-2";
+import "chart.js/auto";
+
+export default function Dashboard() {
+  const [address, setAddress] = useState("");
+  const [data, setData] = useState<any>(null);
+
+  async function loadWallet() {
+    const r = await fetch("/api/wallet", {
+      method: "POST",
+      body: JSON.stringify({ address }),
+      headers: { "Content-Type": "application/json" },
+    });
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Solana Wallet Tracker</h2>
+
+      <div className="flex gap-2 mb-3">
+        <input
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="Paste Solana address"
+          className="bg-gray-800 border border-gray-700 p-2 rounded w-full"
+        />
+        <button onClick={loadWallet} className="bg-green-400 text-black px-3">
+          Track
+        </button>
+      </div>
+
+      {!data && <p>No wallet loaded.</p>}
+
+      {data && (
+        <div>
+          <pre className="bg-gray-900 p-3 rounded mb-3 border border-gray-800">
+            {JSON.stringify(
+              {
+                address: data.address,
+                sol: data.sol,
+                solPrice: data.solPrice,
+                solValue: data.solValue,
+                totalUsd: data.totalUsd,
+              },
+              null,
+              2
+            )}
+          </pre>
+
+          {data.tokens?.length > 0 && (
+            <Bar
+              data={{
+                labels: data.tokens.slice(0, 6).map((t: any) => t.mint.slice(0, 4) + "…" + t.mint.slice(-4)),
+                datasets: [
+                  {
+                    label: "Top Token Values (USD)",
+                    data: data.tokens.slice(0, 6).map((t: any) => t.value),
+                    backgroundColor: "rgba(34,197,94,0.7)",
+                  },
+                ],
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

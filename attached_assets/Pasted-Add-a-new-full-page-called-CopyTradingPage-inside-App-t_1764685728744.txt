@@ -1,0 +1,192 @@
+Add a new full page called CopyTradingPage inside App.tsx and connect it to the dashboard sidebar.
+
+Steps to apply:
+
+1. Update PageId type:
+type PageId = "overview" | "wallet" | "whales" | "trending" | "sniper" | "copy";
+
+2. Add this to the pages array:
+{ id: "copy", label: "Copy Trading" },
+
+3. Add this to the page switcher inside <main>:
+{active === "copy" && <CopyTradingPage />}
+
+4. Create the full CopyTradingPage component directly inside App.tsx. Use this exact code:
+
+function CopyTradingPage() {
+  return (
+    <div className="space-y-6">
+      
+      <h2 className="text-2xl font-bold">Copy Trading</h2>
+      <p className="text-sm text-gray-400">
+        Automatically follow profitable wallets. Mirror their buys instantly with your sniper bot.
+      </p>
+
+      {/* FOLLOW SETTINGS */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-5">
+        <h3 className="text-lg font-semibold">Follow Wallets</h3>
+
+        <SettingInput
+          label="Wallets to Follow (comma separated)"
+          placeholder="0x1234..., So1111..., 0xAABBCC..."
+        />
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <SettingInput
+            label="Default Allocation per Copy (%)"
+            placeholder="e.g. 3"
+          />
+          <SettingInput
+            label="Max Copy Trades Per Day"
+            placeholder="e.g. 10"
+          />
+        </div>
+
+        <ToggleSwitch label="Enable Copy Trading" defaultOn />
+        <ToggleSwitch label="Copy Only New Launches" />
+        <ToggleSwitch label="Skip High-Risk Wallets" defaultOn />
+      </section>
+
+      {/* SMART WALLET LIST */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">Top Performing Smart Wallets</h3>
+
+        <SmartWalletRow
+          name="Smart LP Farmer"
+          address="0x12...ABCD"
+          pnl="+184%"
+          risk="Low"
+        />
+        <SmartWalletRow
+          name="Aggressive Meme Hunter"
+          address="0x99...F00D"
+          pnl="+322%"
+          risk="Medium"
+        />
+        <SmartWalletRow
+          name="Safe Entry Whale"
+          address="0x77...BEEF"
+          pnl="+64%"
+          risk="Low"
+        />
+
+      </section>
+
+      {/* LIVE COPY-TRADE LOGS */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-3">
+        <h3 className="text-lg font-semibold">Live Copy-Trade Logs</h3>
+
+        <div className="space-y-2 max-h-64 overflow-auto bg-black/40 p-3 rounded-lg font-mono text-xs">
+
+          <CopyLogRow
+            ts="12:08:14"
+            type="BUY"
+            msg="Mirrored buy: 0.5 SOL into MEME-X using Smart LP Farmer"
+          />
+          <CopyLogRow
+            ts="11:47:22"
+            type="SKIP"
+            msg="Skipped 0xAABB... wallet (high rug-risk score)"
+          />
+          <CopyLogRow
+            ts="11:10:41"
+            type="BUY"
+            msg="Mirrored buy: 0.2 SOL into DEFI-Y (Aggressive Meme Hunter)"
+          />
+          <CopyLogRow
+            ts="10:54:03"
+            type="ERROR"
+            msg="Wallet 0x99...F00D failed tax check"
+          />
+
+        </div>
+      </section>
+
+      {/* AI RISK ANALYSIS */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">AI Smart Wallet Analysis</h3>
+
+        <div className="grid gap-4 md:grid-cols-2">
+
+          <AIWalletRisk
+            title="Smart LP Farmer"
+            score="Low Risk"
+            notes="Consistent entries, safe tax, long-term holds."
+            tone="green"
+          />
+
+          <AIWalletRisk
+            title="Aggressive Meme Hunter"
+            score="Medium Risk"
+            notes="High winrate but volatile entries. Uses high slippage."
+            tone="yellow"
+          />
+
+          <AIWalletRisk
+            title="Fresh Wallet Cluster #88"
+            score="High Risk"
+            notes="New wallet cluster, unknown pattern, possible bots."
+            tone="red"
+          />
+
+        </div>
+      </section>
+
+    </div>
+  );
+}
+
+5. Add the required subcomponents:
+
+function SmartWalletRow({ name, address, pnl, risk }) {
+  const riskColor =
+    risk === "Low" ? "text-green-400" :
+    risk === "Medium" ? "text-yellow-400" :
+    "text-red-400";
+
+  return (
+    <div className="flex justify-between bg-gray-950 border border-gray-800 px-4 py-3 rounded-lg">
+      <div>
+        <div className="text-sm font-semibold">{name}</div>
+        <div className="text-xs text-gray-500">{address}</div>
+      </div>
+      <div className="flex flex-col text-right">
+        <span className="text-green-400 font-bold">{pnl}</span>
+        <span className={`text-xs ${riskColor}`}>{risk} Risk</span>
+      </div>
+    </div>
+  );
+}
+
+function CopyLogRow({ ts, type, msg }) {
+  const color =
+    type === "BUY" ? "text-green-400" :
+    type === "SKIP" ? "text-yellow-400" :
+    type === "ERROR" ? "text-red-400" :
+    "text-gray-300";
+
+  return (
+    <div className="flex gap-2">
+      <span className="text-gray-500">{ts}</span>
+      <span className={`font-bold ${color}`}>{type}</span>
+      <span className="text-gray-300">{msg}</span>
+    </div>
+  );
+}
+
+function AIWalletRisk({ title, score, notes, tone }) {
+  const toneColor =
+    tone === "green" ? "text-green-400" :
+    tone === "yellow" ? "text-yellow-400" :
+    "text-red-400";
+
+  return (
+    <div className="bg-gray-950 border border-gray-800 p-4 rounded-lg">
+      <div className="font-semibold text-sm">{title}</div>
+      <div className={`text-xs ${toneColor} font-semibold`}>{score}</div>
+      <div className="text-xs text-gray-400 mt-1">{notes}</div>
+    </div>
+  );
+}
+
+Return only the updated App.tsx code with this new Copy Trading page included.

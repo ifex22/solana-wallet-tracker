@@ -1,0 +1,264 @@
+import React, { useState } from "react";
+
+type PageId = "overview" | "wallet" | "whales" | "trending" | "sniper";
+
+const pages: { id: PageId; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "wallet", label: "Wallet Tracker" },
+  { id: "whales", label: "Whale Leaderboard" },
+  { id: "trending", label: "Trending Tokens" },
+  { id: "sniper", label: "Sniper Bot" },
+];
+
+export default function App() {
+  const [active, setActive] = useState<PageId>("overview");
+
+  return (
+    <div className="min-h-screen bg-gray-950 text-gray-100 flex">
+
+      {/* SIDEBAR */}
+      <aside className="w-60 bg-gray-900 border-r border-gray-800 flex flex-col">
+        <div className="px-4 py-4 border-b border-gray-800">
+          <h1 className="text-lg font-bold tracking-tight">On-Chain Dashboard</h1>
+          <p className="text-xs text-gray-400">DeFi Analytics Suite</p>
+        </div>
+
+        <nav className="flex-1 px-2 py-3 space-y-1">
+          {pages.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => setActive(p.id)}
+              className={
+                "w-full text-left px-3 py-2 rounded-lg text-sm " +
+                (active === p.id
+                  ? "bg-green-500/10 text-green-400 border border-green-500/40"
+                  : "text-gray-300 hover:bg-gray-800 hover:text-white")
+              }
+            >
+              {p.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="px-4 py-3 border-t border-gray-800 text-xs text-gray-500">
+          Connected: <span className="text-gray-300">API / Wallet</span>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT */}
+      <div className="flex-1 flex flex-col">
+
+        {/* TOP BAR */}
+        <header className="h-14 border-b border-gray-800 flex items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-2 w-2 rounded-full bg-green-400 animate-pulse" />
+            <span className="text-xs text-gray-400">
+              Dashboard • {labelFromId(active)}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">
+              Plan: <span className="text-green-400 font-semibold">Free</span>
+            </span>
+          </div>
+        </header>
+
+        {/* PAGE SWITCH */}
+        <main className="flex-1 overflow-y-auto p-4">
+          {active === "overview" && <OverviewPage />}
+          {active === "wallet" && <WalletTrackerPage />}
+          {active === "whales" && <WhalesPage />}
+          {active === "trending" && <TrendingPage />}
+          {active === "sniper" && <SniperBotPage />}
+        </main>
+
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+                PAGE 1 — OVERVIEW
+============================================================ */
+function OverviewPage() {
+  return (
+    <div className="space-y-4">
+      <h2 className="text-xl font-bold">Overview</h2>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <StatCard label="Tracked Wallets" value="24" sub="+3 today" />
+        <StatCard label="Whale Alerts" value="17" sub="last 24h" />
+        <StatCard label="Watched Tokens" value="36" sub="3 networks" />
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+                PAGE 2 — WALLET TRACKER
+============================================================ */
+function WalletTrackerPage() {
+  return (
+    <div className="space-y-4">
+      <h2 className="text-xl font-bold">Wallet Tracker</h2>
+
+      <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <h3 className="text-sm font-semibold mb-2">Add Wallet</h3>
+        <div className="flex gap-2">
+          <input
+            className="flex-1 bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm"
+            placeholder="Wallet address…"
+          />
+          <button className="px-4 py-2 bg-green-500 text-black rounded-lg text-sm">
+            Track
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+                PAGE 3 — WHALE LEADERBOARD
+============================================================ */
+function WhalesPage() {
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/whales");
+    setData(await r.json());
+  }
+
+  return (
+    <div>
+      <h2 className="text-xl font-bold mb-4">Whale Leaderboard</h2>
+      <button
+        onClick={load}
+        className="px-4 py-2 bg-green-500 text-black rounded-lg mb-3"
+      >
+        Refresh
+      </button>
+      <pre className="bg-gray-900 p-4 rounded-lg text-xs border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================================================
+                PAGE 4 — TRENDING TOKENS
+============================================================ */
+function TrendingPage() {
+  return (
+    <div>
+      <h2 className="text-xl font-bold mb-3">Trending Tokens</h2>
+      <div className="bg-gray-900 border border-gray-800 p-4 rounded-xl">
+        <ul className="text-xs text-gray-300 space-y-1">
+          <li>• MEME-X — +342%</li>
+          <li>• DEFI-Y — +128%</li>
+          <li>• GAME-Z — +89%</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================
+                PAGE 5 — SNIPER BOT FULL PAGE
+============================================================ */
+function SniperBotPage() {
+  return (
+    <div className="space-y-6">
+
+      <h2 className="text-2xl font-bold">Sniper Bot Control Center</h2>
+      <p className="text-sm text-gray-400">
+        Configure auto-buy, TP/SL, rug-checks, copy trading and more.
+      </p>
+
+      {/* SETTINGS SECTION */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">Core Settings</h3>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <SettingInput label="Max Buy ($)" placeholder="500" />
+          <SettingInput label="Slippage (%)" placeholder="8" />
+          <SettingInput label="Delay After Launch (ms)" placeholder="250" />
+          <SettingInput label="Max Gas / Priority Fee" placeholder="0.02" />
+        </div>
+
+        <ToggleSwitch label="Enable Auto Buy" />
+        <ToggleSwitch label="Require LP Lock" />
+        <ToggleSwitch label="Skip High Tax Tokens" />
+      </section>
+
+      {/* AUTO-SELL */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-4">
+        <h3 className="text-lg font-semibold">Auto Sell (TP / SL)</h3>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <SettingInput label="Take Profit (%)" placeholder="120" />
+          <SettingInput label="Stop Loss (%)" placeholder="35" />
+          <SettingInput label="Trailing Stop (%)" placeholder="18" />
+          <SettingInput label="Min Hold Time (min)" placeholder="10" />
+        </div>
+
+        <ToggleSwitch label="Enable Auto Sell for All" defaultOn />
+      </section>
+
+      {/* USAGE GUIDE */}
+      <section className="bg-gray-900 border border-gray-800 p-5 rounded-xl space-y-3">
+        <h3 className="text-lg font-semibold">Sniper Bot Usage Guide</h3>
+        <ul className="text-sm text-gray-300 space-y-2">
+          <li>• Auto-buy new tokens at launch</li>
+          <li>• Rug-check filters protect from scams</li>
+          <li>• Auto-sell using TP/SL rules</li>
+          <li>• Copy smart wallets instantly</li>
+          <li>• Backtesting shows winrate & PnL</li>
+          <li>• AI predicts early pump signals</li>
+        </ul>
+      </section>
+
+    </div>
+  );
+}
+
+/* ============================================================
+                SHARED COMPONENTS
+============================================================ */
+
+function SettingInput({ label, placeholder }) {
+  return (
+    <div className="flex flex-col">
+      <label className="text-xs text-gray-400">{label}</label>
+      <input
+        className="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm mt-1"
+        placeholder={placeholder}
+      />
+    </div>
+  );
+}
+
+function ToggleSwitch({ label, defaultOn }) {
+  return (
+    <label className="flex justify-between items-center bg-gray-950 border border-gray-800 rounded-lg px-3 py-2">
+      <span className="text-sm text-gray-300">{label}</span>
+      <input type="checkbox" defaultChecked={defaultOn} />
+    </label>
+  );
+}
+
+function StatCard({ label, value, sub }) {
+  return (
+    <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
+      <div className="text-xs text-gray-400">{label}</div>
+      <div className="text-xl font-bold">{value}</div>
+      {sub && <div className="text-xs text-gray-500">{sub}</div>}
+    </div>
+  );
+}
+
+function labelFromId(id: PageId) {
+  const p = pages.find((x) => x.id === id);
+  return p ? p.label : "";
+}

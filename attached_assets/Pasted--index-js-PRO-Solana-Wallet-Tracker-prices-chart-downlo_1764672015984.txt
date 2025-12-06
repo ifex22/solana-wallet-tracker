@@ -1,0 +1,747 @@
+// index.js — PRO Solana Wallet Tracker (prices + chart + download + copy + recent wallets)
+// PASTE DIRECTLY INTO REPLIT NODE.JS, CLICK RUN, THEN OPEN WEBVIEW.
+
+const http = require("http");
+const { URL } = require("url");
+
+const PORT = process.env.PORT || 3000;
+const RPC = "https://api.mainnet-beta.solana.com";
+const JUP_PRICE_URL = "https://price.jup.ag/v6/price";
+
+// Basic JSON sender
+function sendJSON(res, code, obj) {
+  res.writeHead(code, {
+    "Content-Type": "application/json",
+    "Access-Control-Allow-Origin": "*",
+  });
+  res.end(JSON.stringify(obj));
+}
+
+// Read body helper
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 1e6) {
+        req.socket.destroy();
+        reject(new Error("Body too large"));
+      }
+    });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
+}
+
+// Solana RPC call
+async function rpcCall(method, params) {
+  if (typeof fetch === "undefined") {
+    throw new Error("fetch is not available (need Node 18+).");
+  }
+  const r = await fetch(RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params,
+    }),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message || "Solana RPC error");
+  return j.result;
+}
+
+// Raw portfolio (no prices yet)
+async function getRawPortfolio(addr) {
+  // SOL
+  const balRes = await rpcCall("getBalance", [addr]);
+  const lamports = balRes.value || 0;
+  const sol = lamports / 1e9;
+
+  // Tokens
+  const tokRes = await rpcCall("getTokenAccountsByOwner", [
+    addr,
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { encoding: "jsonParsed" },
+  ]);
+
+  const tokens = [];
+  if (tokRes && tokRes.value && Array.isArray(tokRes.value)) {
+    tokRes.value.forEach((entry) => {
+      try {
+        const info = entry.account.data.parsed.info;
+        const ta = info.tokenAmount;
+        if (!ta.uiAmount || ta.uiAmount <= 0) return;
+        tokens.push({
+          mint: info.mint,
+          amount: ta.uiAmount,
+          decimals: ta.decimals,
+        });
+      } catch (e) {
+        // ignore malformed
+      }
+    });
+  }
+
+  return { address: addr, sol, lamports, tokens };
+}
+
+// Attach USD prices using Jupiter price API (free)
+async function addPricesToPortfolio(raw) {
+  let solPrice = 0;
+  let solUsd = 0;
+  let totalUsd = 0;
+  const tokensWithPrices = [];
+
+  // Build ids list: SOL + each mint
+  const ids = ["SOL"];
+  raw.tokens.forEach((t) => {
+    if (ids.indexOf(t.mint) === -1) ids.push(t.mint);
+  });
+
+  let priceData = {};
+  try {
+    const url = JUP_PRICE_URL + "?ids=" + encodeURIComponent(ids.join(","));
+    const r = await fetch(url);
+    const j = await r.json();
+    priceData = j.data || {};
+  } catch (e) {
+    priceData = {};
+  }
+
+  if (priceData.SOL && typeof priceData.SOL.price === "number") {
+    solPrice = priceData.SOL.price;
+  }
+
+  solUsd = raw.sol * solPrice;
+  totalUsd += solUsd;
+
+  raw.tokens.forEach((t) => {
+    const p = priceData[t.mint] && typeof priceData[t.mint].price === "number"
+      ? priceData[t.mint].price
+      : 0;
+    const valueUsd = t.amount * p;
+    totalUsd += valueUsd;
+    tokensWithPrices.push({
+      mint: t.mint,
+      amount: t.amount,
+      decimals: t.decimals,
+      priceUsd: p,
+      valueUsd: valueUsd,
+    });
+  });
+
+  return {
+    address: raw.address,
+    sol: raw.sol,
+    lamports: raw.lamports,
+    solPriceUsd: solPrice,
+    solValueUsd: solUsd,
+    tokens: tokensWithPrices,
+    totalValueUsd: totalUsd,
+  };
+}
+
+// Serve HTML UI
+function serveUI(res) {
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Pro Solana Wallet Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #020617;
+      --card: #020617;
+      --accent: #6366f1;
+      --accent-soft: rgba(99,102,241,0.18);
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #1f2937;
+      --green: #4ade80;
+      --red: #f97373;
+      --radius: 18px;
+      --shadow: 0 18px 40px rgba(0,0,0,0.45);
+    }
+    * { box-sizing: border-box; margin:0; padding:0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text","Segoe UI",sans-serif;
+      background: radial-gradient(circle at top, #111827 0, #020617 55%, #000 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display:flex;
+      justify-content:center;
+      padding:20px;
+    }
+    .app {
+      width:100%;
+      max-width:1120px;
+      background: linear-gradient(140deg, rgba(15,23,42,0.96), rgba(2,6,23,0.98));
+      border-radius:24px;
+      border:1px solid rgba(148,163,184,0.25);
+      box-shadow:var(--shadow);
+      display:flex;
+      flex-direction:column;
+      overflow:hidden;
+    }
+    header {
+      padding:16px 20px 10px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      justify-content:space-between;
+      gap:14px;
+      align-items:center;
+      background:linear-gradient(120deg,rgba(15,23,42,0.9),rgba(15,23,42,0.75),rgba(79,70,229,0.44));
+      backdrop-filter:blur(12px);
+    }
+    .brand {
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .logo {
+      width:32px;height:32px;border-radius:999px;
+      background: radial-gradient(circle at 30% 0,#a5b4fc,#4f46e5);
+      display:flex;align-items:center;justify-content:center;
+      font-weight:800;font-size:18px;
+      border:1px solid rgba(191,219,254,0.7);
+      box-shadow:0 0 22px rgba(79,70,229,0.9);
+    }
+    .brand h1 { font-size:17px;letter-spacing:0.02em; }
+    .brand span { font-size:11px;color:var(--muted);display:block; }
+    .pill { font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);color:var(--muted);display:inline-flex;align-items:center;gap:5px;background:rgba(15,23,42,0.7); }
+    .pill .dot { width:7px;height:7px;border-radius:999px;background:#22c55e;box-shadow:0 0 12px rgba(34,197,94,0.9); }
+
+    main { padding:16px 16px 18px;display:grid;grid-template-columns:1.9fr 1.1fr;gap:16px; }
+    @media (max-width:900px) { main { grid-template-columns:1fr; } }
+
+    .card {
+      background:var(--card);
+      border-radius:var(--radius);
+      border:1px solid var(--border);
+      padding:12px 12px 10px;
+      box-shadow:var(--shadow);
+    }
+    .card-header { display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px; }
+    .card-title { font-size:13px;font-weight:600; }
+    .card-subtitle { font-size:11px;color:var(--muted); }
+    .badge { font-size:10px;padding:2px 8px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);color:var(--muted);background:rgba(15,23,42,0.9); }
+
+    .form-row { display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap; }
+    .input-group { flex:1 1 auto;display:flex;flex-direction:column;gap:3px; }
+    label { font-size:11px;color:var(--muted); }
+    input[type="text"] {
+      font:inherit;font-size:12px;padding:7px 9px;border-radius:9px;
+      border:1px solid var(--border);background:#020617;color:var(--text);outline:none;
+    }
+    input[type="text"]:focus { border-color:var(--accent);box-shadow:0 0 0 1px rgba(129,140,248,0.5); }
+
+    button { border:none;cursor:pointer;font:inherit; }
+    .btn {
+      padding:7px 12px;border-radius:999px;font-size:12px;font-weight:500;
+      display:inline-flex;align-items:center;gap:5px;
+      background:rgba(15,23,42,0.95);color:var(--text);border:1px solid var(--border);
+      transition:all 0.15s ease-out;white-space:nowrap;
+    }
+    .btn:hover { border-color:var(--accent);transform:translateY(-0.5px); }
+    .btn-primary {
+      background:radial-gradient(circle at 0 0,#a855f7,#4f46e5);
+      color:#f9fafb;
+      border-color:rgba(191,219,254,0.7);
+      box-shadow:0 12px 26px rgba(79,70,229,0.8);
+    }
+    .btn-primary:hover { filter:brightness(1.05);transform:translateY(-1px); }
+    .btn-ghost { background:transparent; }
+
+    .status { font-size:11px;margin-bottom:8px;color:var(--muted); }
+    .status.error { color:var(--red); }
+
+    .metrics { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px; }
+    @media (max-width:700px) { .metrics { grid-template-columns:repeat(1,minmax(0,1fr)); } }
+    .metric { background:#020617;border-radius:14px;padding:8px 8px;border:1px solid var(--border); }
+    .metric-label { font-size:11px;color:var(--muted);margin-bottom:3px; }
+    .metric-value { font-size:15px;font-weight:600;margin-bottom:1px; }
+    .metric-detail { font-size:10px;color:var(--muted); }
+
+    .table-wrap { margin-top:4px;border-radius:12px;border:1px solid var(--border);overflow:hidden;background:#020617; }
+    table { width:100%;border-collapse:collapse;font-size:11px; }
+    thead { background:rgba(15,23,42,0.98); }
+    th, td { padding:7px 8px;border-bottom:1px solid rgba(15,23,42,0.9);text-align:left; }
+    th { color:var(--muted);font-weight:500; }
+    tbody tr:hover { background:rgba(30,64,175,0.18); }
+    .mono { font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New",monospace;font-size:11px;color:var(--muted); }
+
+    .side-col { display:flex;flex-direction:column;gap:10px; }
+    .list { margin-top:6px;display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;padding-right:4px; }
+    .list-item { display:flex;justify-content:space-between;align-items:center;padding:6px 7px;border-radius:10px;border:1px solid var(--border);background:#020617; }
+    .list-left { display:flex;flex-direction:column;gap:2px; }
+    .list-title { font-size:11px;font-weight:500; }
+    .list-meta { font-size:10px;color:var(--muted); }
+    .chip { font-size:10px;padding:2px 7px;border-radius:999px;border:1px solid rgba(55,65,81,0.8);background:rgba(15,23,42,0.95);color:var(--muted); }
+
+    .alerts { margin-top:6px;display:flex;flex-direction:column;gap:6px;max-height:170px;overflow-y:auto;padding-right:4px; }
+    .alert { padding:5px 7px;border-radius:8px;border:1px solid var(--border);background:#020617;font-size:11px; }
+    .alert-meta { font-size:9px;color:var(--muted);margin-top:2px; }
+
+    .chart-box { margin-top:6px;background:#020617;border-radius:12px;border:1px solid var(--border);padding:8px; }
+    .chart-title { font-size:11px;color:var(--muted);margin-bottom:4px; }
+
+    footer { padding:8px 16px 12px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="logo">W</div>
+        <div>
+          <h1>Pro Solana Wallet Tracker</h1>
+          <span>Live RPC · USD values · CSV + Copy · Chart · Recent wallets</span>
+        </div>
+      </div>
+      <div class="pill">
+        <span class="dot"></span>
+        Mainnet-beta · Jupiter prices · No credits needed
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Current Wallet Portfolio</div>
+              <div class="card-subtitle">
+                Paste any Solana address to see SOL, tokens, USD values and export options.
+              </div>
+            </div>
+            <span class="badge">Solana · PRO view</span>
+          </div>
+
+          <div class="form-row">
+            <div class="input-group">
+              <label for="addrInput">Solana address</label>
+              <input id="addrInput" type="text" placeholder="Paste Solana wallet (Phantom, Backpack, etc.)" />
+            </div>
+            <div style="display:flex;align-items:flex-end;gap:6px;">
+              <button id="trackBtn" class="btn btn-primary">Track Wallet</button>
+              <button id="copyBtn" class="btn btn-ghost">Copy JSON</button>
+              <button id="downloadBtn" class="btn" style="background:#16a34a;border-color:#22c55e;">Download CSV</button>
+            </div>
+          </div>
+
+          <div id="status" class="status">
+            No wallet loaded. Paste an address and click “Track Wallet”.
+          </div>
+
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label">SOL Balance</div>
+              <div class="metric-value" id="solBalance">0.000000 SOL</div>
+              <div class="metric-detail" id="solUsd">≈ $0.00</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Total Portfolio Value</div>
+              <div class="metric-value" id="totalUsd">$0.00</div>
+              <div class="metric-detail" id="tokenCount">0 tokens tracked</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Tracked Wallets (local)</div>
+              <div class="metric-value" id="trackedCount">0</div>
+              <div class="metric-detail" id="lastUpdated">Last updated: —</div>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <div class="chart-title">Portfolio distribution (SOL + tokens, USD)</div>
+            <canvas id="pieChart" height="160"></canvas>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mint</th>
+                  <th>Amount</th>
+                  <th>USD Price</th>
+                  <th>USD Value</th>
+                  <th>Decimals</th>
+                </tr>
+              </thead>
+              <tbody id="tokenTableBody">
+                <tr>
+                  <td colspan="5" class="card-subtitle" style="padding:7px 8px;">
+                    No tokens loaded yet.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="side-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Recent Wallets (browser only)</div>
+              <div class="card-subtitle">Click any row to reload its latest portfolio.</div>
+            </div>
+          </div>
+          <div id="recentList" class="list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Activity & Alerts</div>
+              <div class="card-subtitle">What the tracker is doing in real time.</div>
+            </div>
+          </div>
+          <div id="alertList" class="alerts"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>Full working Solana tracker · Backend + frontend in one file · Free RPC + free prices.</div>
+      <div>Upgrade later with login, subscriptions, multi-chain, copy-trade engine.</div>
+    </footer>
+  </div>
+
+  <script>
+    var CURRENT_DATA = null;
+    var pieChart = null;
+    var recentKey = "proSolTracker_recentWallets";
+    var recentWallets = [];
+
+    function shortAddr(a) {
+      if (!a || a.length < 10) return a;
+      return a.slice(0,4) + "…" + a.slice(-4);
+    }
+
+    function formatUsd(n) {
+      if (!n) n = 0;
+      var sign = n < 0 ? "-" : "";
+      var abs = Math.abs(n);
+      if (abs >= 1000000) return sign + "$" + (abs/1000000).toFixed(2) + "M";
+      if (abs >= 10000) return sign + "$" + (abs/1000).toFixed(1) + "k";
+      return sign + "$" + abs.toFixed(2);
+    }
+
+    function setStatus(msg, isError) {
+      var el = document.getElementById("status");
+      el.textContent = msg;
+      if (isError) el.classList.add("error"); else el.classList.remove("error");
+    }
+
+    function pushAlert(title, detail) {
+      var list = document.getElementById("alertList");
+      var now = new Date();
+      var time = now.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
+      var d = document.createElement("div");
+      d.className = "alert";
+      d.innerHTML = "<div>"+title+"</div><div class='alert-meta'>"+time+" · "+detail+"</div>";
+      list.insertBefore(d, list.firstChild);
+      while (list.children.length > 25) list.removeChild(list.lastChild);
+    }
+
+    function saveRecentWallet(address) {
+      if (!address) return;
+      var idx = recentWallets.findIndex(function(w){ return w.address === address; });
+      if (idx >= 0) recentWallets.splice(idx,1);
+      recentWallets.unshift({ address: address, last: Date.now() });
+      if (recentWallets.length > 10) recentWallets.length = 10;
+      try { localStorage.setItem(recentKey, JSON.stringify(recentWallets)); } catch(e){}
+      renderRecent();
+    }
+
+    function loadRecentWallets() {
+      try {
+        var raw = localStorage.getItem(recentKey);
+        if (raw) recentWallets = JSON.parse(raw) || [];
+      } catch(e){ recentWallets = []; }
+      renderRecent();
+    }
+
+    function renderRecent() {
+      var box = document.getElementById("recentList");
+      box.innerHTML = "";
+      document.getElementById("trackedCount").textContent = recentWallets.length;
+      if (!recentWallets.length) {
+        var empty = document.createElement("div");
+        empty.className = "card-subtitle";
+        empty.textContent = "No wallets yet. Load any address to save it here.";
+        box.appendChild(empty);
+        return;
+      }
+      recentWallets.forEach(function(w){
+        var row = document.createElement("div");
+        row.className = "list-item";
+        var left = document.createElement("div");
+        left.className = "list-left";
+        var t = document.createElement("div");
+        t.className = "list-title";
+        t.textContent = shortAddr(w.address);
+        var m = document.createElement("div");
+        m.className = "list-meta";
+        var d = new Date(w.last);
+        m.textContent = "Last viewed " + d.toLocaleString();
+        left.appendChild(t);
+        left.appendChild(m);
+        var chip = document.createElement("div");
+        chip.className = "chip";
+        chip.textContent = "Reload";
+        row.appendChild(left);
+        row.appendChild(chip);
+        row.onclick = function(){
+          document.getElementById("addrInput").value = w.address;
+          trackWallet();
+        };
+        box.appendChild(row);
+      });
+    }
+
+    function renderPortfolio(data) {
+      CURRENT_DATA = data;
+
+      document.getElementById("solBalance").textContent = data.sol.toFixed(6) + " SOL";
+      document.getElementById("solUsd").textContent = "≈ " + formatUsd(data.solValueUsd);
+      document.getElementById("totalUsd").textContent = formatUsd(data.totalValueUsd);
+      document.getElementById("tokenCount").textContent = (data.tokens ? data.tokens.length : 0) + " tokens tracked";
+
+      var now = new Date();
+      document.getElementById("lastUpdated").textContent = "Last updated: " + now.toLocaleTimeString();
+
+      var tbody = document.getElementById("tokenTableBody");
+      tbody.innerHTML = "";
+      if (!data.tokens || !data.tokens.length) {
+        var tr = document.createElement("tr");
+        var td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "card-subtitle";
+        td.textContent = "No non-zero SPL token balances detected.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        data.tokens.sort(function(a,b){ return (b.valueUsd||0) - (a.valueUsd||0); });
+        data.tokens.forEach(function(t){
+          var tr = document.createElement("tr");
+          var tdMint = document.createElement("td");
+          tdMint.className = "mono";
+          tdMint.textContent = shortAddr(t.mint);
+          var tdAmt = document.createElement("td");
+          tdAmt.textContent = t.amount;
+          var tdPrice = document.createElement("td");
+          tdPrice.textContent = t.priceUsd ? formatUsd(t.priceUsd) : "-";
+          var tdVal = document.createElement("td");
+          tdVal.textContent = formatUsd(t.valueUsd);
+          var tdDec = document.createElement("td");
+          tdDec.textContent = t.decimals;
+          tr.appendChild(tdMint);
+          tr.appendChild(tdAmt);
+          tr.appendChild(tdPrice);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdDec);
+          tbody.appendChild(tr);
+        });
+      }
+
+      renderPieChart(data);
+      setStatus("Loaded portfolio for " + data.address, false);
+      pushAlert("Wallet loaded", "Fetched SOL + tokens + USD prices.");
+    }
+
+    function renderPieChart(data) {
+      var ctx = document.getElementById("pieChart").getContext("2d");
+      var labels = [];
+      var values = [];
+
+      if (data.solValueUsd && data.solValueUsd > 0) {
+        labels.push("SOL");
+        values.push(data.solValueUsd);
+      }
+      if (data.tokens && data.tokens.length) {
+        data.tokens.forEach(function(t){
+          if (t.valueUsd && t.valueUsd > 0) {
+            labels.push(shortAddr(t.mint));
+            values.push(t.valueUsd);
+          }
+        });
+      }
+      if (!labels.length) {
+        labels = ["Empty"];
+        values = [1];
+      }
+
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values
+          }]
+        },
+        options: {
+          plugins: {
+            legend: {
+              labels: { color: "#e5e7eb", font: { size: 10 } }
+            }
+          }
+        }
+      });
+    }
+
+    async function trackWallet() {
+      var addr = document.getElementById("addrInput").value.trim();
+      if (!addr) {
+        setStatus("Please paste a Solana address.", true);
+        return;
+      }
+      setStatus("Loading from Solana RPC and Jupiter prices…", false);
+      pushAlert("Request", "Querying portfolio for " + shortAddr(addr) + ".");
+
+      try {
+        var r = await fetch("/api/portfolio", {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({ address: addr })
+        });
+        if (!r.ok) {
+          var t = await r.text();
+          setStatus("Error: " + t, true);
+          pushAlert("Server error", "HTTP " + r.status);
+          return;
+        }
+        var j = await r.json();
+        if (!j.ok) {
+          setStatus("Error: " + j.error, true);
+          pushAlert("RPC error", j.error);
+          return;
+        }
+        renderPortfolio(j.data);
+        saveRecentWallet(addr);
+      } catch(e) {
+        setStatus("Network error: " + e.message, true);
+        pushAlert("Network error", e.message);
+      }
+    }
+
+    function copyJSON() {
+      if (!CURRENT_DATA) {
+        setStatus("Load a wallet before copying JSON.", true);
+        return;
+      }
+      var txt = JSON.stringify(CURRENT_DATA, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt);
+        pushAlert("Copied", "Portfolio JSON copied to clipboard.");
+      } else {
+        alert("Clipboard not available.");
+      }
+    }
+
+    function downloadCSV() {
+      if (!CURRENT_DATA) {
+        setStatus("Load a wallet before downloading CSV.", true);
+        return;
+      }
+      var d = CURRENT_DATA;
+      var rows = [];
+      rows.push("type,mint_or_symbol,amount,decimals,price_usd,value_usd");
+      rows.push("SOL,SOL," + d.sol + ",9," + (d.solPriceUsd || 0) + "," + (d.solValueUsd || 0));
+      if (d.tokens && d.tokens.length) {
+        d.tokens.forEach(function(t){
+          rows.push("TOKEN," + t.mint + "," + t.amount + "," + t.decimals + "," + (t.priceUsd || 0) + "," + (t.valueUsd || 0));
+        });
+      }
+      var blob = new Blob([rows.join("\\n")], { type:"text/csv;charset=utf-8;" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      var safe = (d.address || "wallet").replace(/[^a-zA-Z0-9]/g,"");
+      a.download = "solana_portfolio_" + safe + ".csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      pushAlert("CSV exported", "Downloaded CSV for current portfolio.");
+    }
+
+    document.addEventListener("DOMContentLoaded", function(){
+      document.getElementById("trackBtn").addEventListener("click", trackWallet);
+      document.getElementById("copyBtn").addEventListener("click", copyJSON);
+      document.getElementById("downloadBtn").addEventListener("click", downloadCSV);
+      document.getElementById("addrInput").addEventListener("keydown", function(e){
+        if (e.key === "Enter") trackWallet();
+      });
+      loadRecentWallets();
+      pushAlert("Welcome","Paste a Solana address and click “Track Wallet”.");
+    });
+  </script>
+</body>
+</html>`;
+
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+// HTTP server
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://" + req.headers.host);
+
+  // CORS preflight
+  if (req.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST,GET,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    });
+    return res.end();
+  }
+
+  if (req.method === "GET" && url.pathname === "/") {
+    return serveUI(res);
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/portfolio") {
+    try {
+      const raw = await readBody(req);
+      let body;
+      try {
+        body = JSON.parse(raw || "{}");
+      } catch (e) {
+        return sendJSON(res, 400, { ok: false, error: "Invalid JSON body" });
+      }
+      const address = (body.address || "").trim();
+      if (!address) {
+        return sendJSON(res, 400, { ok: false, error: "Address is required" });
+      }
+
+      try {
+        const base = await getRawPortfolio(address);
+        const withPrices = await addPricesToPortfolio(base);
+        return sendJSON(res, 200, { ok: true, data: withPrices });
+      } catch (e) {
+        console.error("Portfolio error:", e);
+        return sendJSON(res, 500, { ok: false, error: e.message || "RPC error" });
+      }
+    } catch (e) {
+      console.error("Server error:", e);
+      return sendJSON(res, 500, { ok: false, error: "Server error" });
+    }
+  }
+
+  res.writeHead(404, { "Content-Type": "text/plain" });
+  res.end("Not found");
+});
+
+server.listen(PORT, () => {
+  console.log("Pro Solana wallet tracker running on port " + PORT);
+  console.log("Open in browser: http://localhost:" + PORT);
+});

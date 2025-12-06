@@ -1,0 +1,73 @@
+You are a senior React developer.
+
+Create a COMPLETE React dashboard app in TypeScript with Tailwind CSS in a SINGLE file called App.tsx.
+
+Requirements:
+
+1. Export default function App(): JSX.Element.
+
+2. Layout:
+   - Fullscreen dark theme: bg-gray-950 text-gray-100.
+   - Left sidebar (width ~240px) with buttons for pages:
+     • Overview
+     • Wallet Tracker
+     • Whale Leaderboard
+     • Trending Tokens
+     • Page 5
+   - useState<"overview" | "wallet" | "whales" | "trending" | "page5"> to switch pages.
+   - Top bar showing: "Dashboard • [Active Page Label]" and a small status / plan badge.
+
+3. Pages (all defined INSIDE this file as components and used by App):
+   - OverviewPage:
+       * 3 Stat cards (Tracked Wallets, Whale Alerts 24h, Watched Tokens).
+       * Two panels:
+         - Recent Whale Events (simple list of 3 items).
+         - Trending Now (3 sample tokens).
+   - WalletTrackerPage:
+       * Intro text.
+       * "Add Wallet" card with:
+           - input for wallet address
+           - "Track" button
+       * Table "Tracked Wallets" with sample rows (wallet, value, 24h PnL, chains).
+   - WhalesPage:
+       * State:
+           const [data, setData] = useState<any>(null);
+           const [alerts, setAlerts] = useState<any>(null);
+           const [loading, setLoading] = useState(false);
+           const [loadingAlerts, setLoadingAlerts] = useState(false);
+       * Two async functions:
+           - load(): fetch("/api/whales"), setData(json), handle error by setting { error: "Failed to load /api/whales" }.
+           - loadAlerts(): fetch("/api/whale-alerts"), setAlerts(json), handle error by setting { error: "Failed to load /api/whale-alerts" }.
+       * Two buttons:
+           - "Refresh Whales" -> calls load()
+           - "Load Whale Alerts" -> calls loadAlerts()
+           - Show loading state text when fetching.
+       * Two panels side by side (on md screens) each with <pre> showing formatted JSON:
+           JSON.stringify(data, null, 2) and JSON.stringify(alerts, null, 2).
+   - TrendingPage:
+       * Simple table of sample tokens (MEME-X, DEFI-Y, GAME-Z) with columns: Token, Price, 24h, Vol(24h).
+   - Page5Page:
+       * Placeholder page text "Use this page for AI alerts, sniper bot settings, etc."
+       * One card listing 3 sample bullet items.
+
+4. Styling:
+   - Use Tailwind classes only (no inline styles).
+   - Overall dark UI:
+       bg-gray-950 for body container
+       bg-gray-900 for cards/sidebar
+       border-gray-800 for borders
+       rounded-xl for cards
+   - Buttons:
+       main action: bg-green-500 text-black hover:bg-green-400
+       secondary: bg-gray-800 text-gray-100 hover:bg-gray-700
+   - Code/pre blocks in Whales page: small text, scrollable, max height ~20rem.
+
+5. Reusable helpers:
+   - Create a small <StatCard> component: props { label: string; value: string; sub?: string }.
+   - A helper function labelFromId(id) that maps the internal page id to the label for the top bar.
+
+VERY IMPORTANT:
+- Put EVERYTHING in a SINGLE file named App.tsx.
+- Use React + TypeScript (with proper typing where reasonable).
+- Do NOT explain anything.
+- Output ONLY the final App.tsx code (no comments, no markdown, no extra text).

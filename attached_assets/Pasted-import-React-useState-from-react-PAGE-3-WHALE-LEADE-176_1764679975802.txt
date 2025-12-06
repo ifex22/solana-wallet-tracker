@@ -1,0 +1,184 @@
+import React, { useState } from "react";
+
+/* ============================
+   PAGE 3 — WHALE LEADERBOARD
+   ============================ */
+export function WhalesPage() {
+  const [data, setData] = useState<any>(null);
+  const [alerts, setAlerts] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/whales");
+    setData(await r.json());
+  }
+
+  async function loadAlerts() {
+    const r = await fetch("/api/whale-alerts");
+    setAlerts(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Whale Leaderboard</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Refresh
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800 mb-6">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+
+      <h3 className="text-lg font-bold mb-2">Whale Alerts</h3>
+
+      <button className="bg-yellow-400 text-black px-3 py-1 rounded mb-3" onClick={loadAlerts}>
+        Load Alerts
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {alerts ? JSON.stringify(alerts, null, 2) : "Click Load Alerts"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================
+   PAGE 4 — TRENDING WALLETS
+   ============================ */
+export function TrendingPage() {
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/trending-wallets");
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Trending Wallets</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Refresh
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================
+   PAGE 5 — TOKEN EXPLORER
+   ============================ */
+export function TokensPage() {
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/tokens");
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Token Explorer</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Refresh
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================
+   PAGE 6 — MEME TRENDS
+   ============================ */
+export function MemePage() {
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/meme-trends");
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Meme Coin Trends</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Refresh
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================
+   PAGE 7 — REAL-TIME FEED
+   ============================ */
+export function FeedPage() {
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/feed");
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Real-Time Feed</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Refresh
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Refresh"}
+      </pre>
+    </div>
+  );
+}
+
+/* ============================
+   PAGE 8 — COPY TRADE ENGINE
+   ============================ */
+export function CopyTradePage() {
+  const [settings, setSettings] = useState({
+    portfolioUsd: 1000,
+    percentPerTrade: 10,
+    maxTradeUsd: 300,
+    minActivity: 3,
+  });
+
+  const [data, setData] = useState<any>(null);
+
+  async function load() {
+    const r = await fetch("/api/copy-signals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    });
+    setData(await r.json());
+  }
+
+  return (
+    <div className="p-4 text-gray-200">
+      <h2 className="text-xl font-bold mb-3">Copy-Trade Engine</h2>
+
+      <button className="bg-green-400 text-black px-3 py-1 rounded mb-3" onClick={load}>
+        Generate Signals
+      </button>
+
+      <pre className="bg-gray-900 p-3 rounded border border-gray-800">
+        {data ? JSON.stringify(data, null, 2) : "Click Generate Signals"}
+      </pre>
+    </div>
+  );
+}

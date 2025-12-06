@@ -1,0 +1,164 @@
+Integrate my frontend dashboard with the backend API.  
+Add complete API service functions and wire them into the pages.
+
+======================================================
+📌 1. Create a new folder: src/api/
+======================================================
+
+Add these files inside:
+
+src/api/http.ts
+- create a reusable fetch wrapper
+- auto-attach Bearer token if exists
+- handle JSON errors
+
+src/api/auth.ts
+- login(username,password)
+- register(username,password)
+- getMe()
+
+src/api/sniper.ts
+- getSniperStatus()
+- updateSniperSettings()
+- startSniper()
+- stopSniper()
+- executeManualSnipe(payload)
+
+src/api/rugcheck.ts
+- runRugCheck(tokenAddress, chain)
+
+src/api/copytrade.ts
+- getCopyTradeStatus()
+- updateCopyTradeSettings()
+- startCopyTrade()
+- stopCopyTrade()
+- simulateCopiedTrade(payload)
+
+src/api/ai.ts
+- analyzeToken(tokenAddress, chain)
+- tradeAdvice(context)
+
+src/api/price.ts
+- getPrice(token)
+- getChart(token)
+
+src/api/admin.ts
+- listUsers()
+- setUserPlan()
+- setUserRole()
+
+======================================================
+📌 2. Add a global AuthContext (React)
+======================================================
+
+Create src/context/AuthContext.tsx:
+- store JWT token
+- provide login(), logout()
+- auto-restore token from localStorage
+- expose user info to pages
+
+Wrap <App /> with <AuthProvider />
+
+======================================================
+📌 3. Update all pages to use API functions
+======================================================
+
+SNIPER PAGE:
+- load sniper status from getSniperStatus()
+- update settings with updateSniperSettings()
+- Start/Stop engine with startSniper() / stopSniper()
+- Execute manual snipes with executeManualSnipe()
+
+COPY TRADING PAGE:
+- load copy settings
+- update settings
+- start/stop engine
+- simulate trade for logs
+
+RUGCHECK PAGE:
+- run rugcheck via runRugCheck()
+
+TRENDING / WHALES / WALLET:
+- (Keep static for now, can later connect to real API)
+
+PRICING PAGE:
+- Unlock PRO only if token exists in AuthContext
+- Show lock indicators for PRO pages
+
+ADMIN PAGE:
+- List users
+- Change plan
+- Change role
+
+======================================================
+📌 4. Add loading states + error UI across all pages
+======================================================
+
+Add:
+loading state → “Loading…”
+error state → red text box with API error message
+
+======================================================
+📌 5. Return updated React pages with API integration
+======================================================
+
+Deliver:
+
+- Updated App.tsx
+- Updated Sniper page
+- Updated CopyTrade page
+- Updated RugCheck page
+- Updated AuthContext
+- All new /api files
+- Updated buttons, handlers, effects
+
+======================================================
+📌 6. API DOCUMENTATION (GENERATE)
+======================================================
+
+Generate a readable API spec:
+
+AUTH:
+POST /auth/register
+POST /auth/login
+GET  /auth/me
+
+SNIPER:
+GET  /sniper/status
+POST /sniper/settings
+POST /sniper/start
+POST /sniper/stop
+POST /sniper/execute
+
+RUGCHECK:
+POST /rugcheck/run
+
+COPY TRADE:
+GET  /copytrade/status
+POST /copytrade/settings
+POST /copytrade/start
+POST /copytrade/stop
+POST /copytrade/simulate-trade
+
+AI:
+POST /ai/analyze-token
+POST /ai/trade-advice
+
+PRICE:
+GET /price/:token
+GET /price/chart/:token
+
+ADMIN:
+GET  /admin/users
+POST /admin/users/plan
+POST /admin/users/role
+
+======================================================
+IMPORTANT:
+- Return all generated code
+- Ensure every frontend action now calls backend API
+- Do not break the UI
+- Use try/catch for all API calls
+======================================================
+
+Produce EVERYTHING in one single reply.

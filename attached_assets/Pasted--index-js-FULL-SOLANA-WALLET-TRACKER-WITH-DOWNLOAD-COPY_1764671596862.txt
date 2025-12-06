@@ -1,0 +1,182 @@
+// index.js — FULL SOLANA WALLET TRACKER WITH DOWNLOAD + COPY BUTTON
+// PASTE DIRECTLY INTO REPLIT → RUN → OPEN WEBVIEW
+
+const http = require("http");
+const { URL } = require("url");
+
+const PORT = 3000;
+const RPC = "https://api.mainnet-beta.solana.com";
+
+async function rpcCall(method, params) {
+  const r = await fetch(RPC, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params,
+    }),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message);
+  return j.result;
+}
+
+async function getPortfolio(addr) {
+  const balRes = await rpcCall("getBalance", [addr]);
+  const sol = balRes.value / 1e9;
+
+  const tokRes = await rpcCall("getTokenAccountsByOwner", [
+    addr,
+    { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { encoding: "jsonParsed" },
+  ]);
+
+  const tokens = [];
+  tokRes.value.forEach((t) => {
+    try {
+      const d = t.account.data.parsed.info.tokenAmount;
+      if (d.uiAmount > 0) {
+        tokens.push({
+          mint: t.account.data.parsed.info.mint,
+          amount: d.uiAmount,
+          decimals: d.decimals,
+        });
+      }
+    } catch {}
+  });
+
+  return { address: addr, sol, tokens };
+}
+
+// Serve UI
+function serveUI(res) {
+  const html = `
+<!DOCTYPE html>
+<html>
+<head>
+<title>Solana Wallet Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body {background:#0d1117;color:#fff;font-family:Arial;padding:20px;}
+input{width:100%;padding:10px;border-radius:6px;border:none;margin-bottom:10px;}
+button{padding:10px 14px;border:none;border-radius:6px;margin:4px;background:#2388ff;color:#fff;cursor:pointer;}
+#out{margin-top:20px;padding:15px;background:#161b22;border-radius:6px;}
+table{width:100%;margin-top:10px;border-collapse:collapse;}
+td,th{padding:7px;border-bottom:1px solid #333;}
+.copy-btn{background:#555;}
+.download-btn{background:#00c853;}
+</style>
+</head>
+<body>
+
+<h2>Solana Wallet Tracker</h2>
+<input id="addr" placeholder="Paste Solana Address">
+<button onclick="track()">Track Wallet</button>
+
+<div id="out"></div>
+
+<script>
+async function track(){
+  let a=document.getElementById("addr").value.trim();
+  if(!a){alert("Paste address");return;}
+
+  let r=await fetch("/api",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({address:a})
+  });
+  let j=await r.json();
+  if(!j.ok){document.getElementById("out").innerHTML="Error: "+j.error;return;}
+
+  let d=j.data;
+
+  let html = "<h3>Address</h3>" + d.address +
+             "<h3>SOL Balance</h3>" + d.sol +
+             "<button class='copy-btn' onclick='copyData()'>Copy Data</button>" +
+             "<button class='download-btn' onclick='downloadCSV()'>Download CSV</button>";
+
+  html += "<h3>Tokens</h3>";
+  if(d.tokens.length===0){
+    html+="No tokens"; 
+  } else {
+    html += "<table><tr><th>Mint</th><th>Amount</th><th>Decimals</th></tr>";
+    d.tokens.forEach(t=>{
+      html += "<tr><td>"+t.mint+"</td><td>"+t.amount+"</td><td>"+t.decimals+"</td></tr>";
+    });
+    html+="</table>";
+  }
+
+  document.getElementById("out").innerHTML=html;
+  window.CURRENT_DATA = d;
+}
+
+function copyData(){
+  let d = JSON.stringify(window.CURRENT_DATA,null,2);
+  navigator.clipboard.writeText(d);
+  alert("Copied!");
+}
+
+function downloadCSV(){
+  let d = window.CURRENT_DATA;
+  let rows = ["type,mint,amount,decimals"];
+  rows.push("SOL,SOL,"+d.sol+",9");
+  d.tokens.forEach(t=>{
+    rows.push("TOKEN,"+t.mint+","+t.amount+","+t.decimals);
+  });
+  let blob = new Blob([rows.join("\\n")],{type:"text/csv"});
+  let url = URL.createObjectURL(blob);
+  let a=document.createElement("a");
+  a.href=url;
+  a.download="portfolio.csv";
+  a.click();
+}
+</script>
+
+</body>
+</html>
+  `;
+  res.writeHead(200, { "Content-Type": "text/html" });
+  res.end(html);
+}
+
+// Server
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://" + req.headers.host);
+
+  if (req.method === "GET" && u.pathname === "/") return serveUI(res);
+
+  if (req.method === "POST" && u.pathname === "/api") {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      try {
+        const j = JSON.parse(body);
+        if (!j.address) return send(400, { ok: false, error: "No address" });
+
+        try {
+          const data = await getPortfolio(j.address);
+          return send(200, { ok: true, data });
+        } catch (e) {
+          return send(500, { ok: false, error: e.message });
+        }
+      } catch {
+        return send(400, { ok: false, error: "Invalid JSON" });
+      }
+    });
+
+    function send(code, json) {
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(json));
+    }
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not found");
+});
+
+server.listen(PORT, () => {
+  console.log("Running on http://localhost:" + PORT);
+});

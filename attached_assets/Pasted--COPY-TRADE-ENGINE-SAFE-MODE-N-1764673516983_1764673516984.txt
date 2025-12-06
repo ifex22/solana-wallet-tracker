@@ -1,0 +1,98 @@
+/* ============================================================
+   COPY-TRADE ENGINE (SAFE MODE – NO PRIVATE KEYS)
+   Adds:
+   - Strategy evaluation
+   - Trade signals
+   - Risk filters
+   - Execution pipeline (preview only)
+============================================================ */
+
+function evaluateCopyTrade(whaleTx, settings) {
+  // whaleTx: { wallet, token, action, amountUsd, ts }
+  // settings: user strategy options
+
+  let result = {
+    follow: false,
+    reason: "",
+    action: whaleTx.action,
+    token: whaleTx.token,
+    triggerWallet: whaleTx.wallet,
+    time: whaleTx.ts,
+    sizeUsd: 0,
+    estimatedSlippage: settings.slippage,
+  };
+
+  /* ------------ RISK FILTERS ------------ */
+
+  if (whaleTx.amountUsd < settings.minWhaleTradeUsd) {
+    result.reason = "Trade too small";
+    return result;
+  }
+
+  if (settings.blacklist.includes(whaleTx.token)) {
+    result.reason = "Token blacklisted";
+    return result;
+  }
+
+  if (whaleTx.liquidityUsd < settings.minLiquidityUsd) {
+    result.reason = "Low liquidity";
+    return result;
+  }
+
+  /* ------------ POSITION SIZE ------------ */
+
+  let size = settings.portfolioUsd * (settings.percentPerTrade / 100);
+  if (size > settings.maxTradeUsd) size = settings.maxTradeUsd;
+
+  result.sizeUsd = size;
+  result.follow = true;
+  result.reason = "PASS";
+
+  return result;
+}
+
+/* 
+   SIMULATED TRADE QUEUE
+   This stores “would execute” trades.
+*/
+
+const tradeQueue = [];
+
+function queueCopyTrade(trade) {
+  tradeQueue.push({
+    ...trade,
+    id: "T" + Math.random().toString(36).slice(2, 9),
+    status: "READY",
+  });
+}
+
+/*
+   PUBLIC API: generate copy-trade candidates
+*/
+
+async function generateCopySignals() {
+  // sample whale events; normally extracted from on-chain feed
+  const sampleWhaleEvents = [
+    { wallet:"4Nd1...", token:"JUP", action:"BUY", amountUsd:32000, liquidityUsd:450000, ts:Date.now() },
+    { wallet:"Ak3s...", token:"BONK", action:"SELL", amountUsd:8000, liquidityUsd:600000, ts:Date.now() },
+  ];
+
+  const sampleSettings = {
+    portfolioUsd: 1000,
+    percentPerTrade: 10,
+    maxTradeUsd: 300,
+    minWhaleTradeUsd: 5000,
+    minLiquidityUsd: 200000,
+    slippage: 5,
+    blacklist: [],
+  };
+
+  let signals = [];
+  for (let ev of sampleWhaleEvents) {
+    const r = evaluateCopyTrade(ev, sampleSettings);
+    if (r.follow) queueCopyTrade(r);
+    signals.push(r);
+  }
+
+  return { signals, queue: tradeQueue };
+}
